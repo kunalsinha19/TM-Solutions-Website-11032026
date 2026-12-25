@@ -1,11 +1,11 @@
 /**
- * Debug routes — temporary, for email diagnostics only
- * Usage: GET /api/debug/email-test?to=you@example.com
- *        GET /api/debug/email-config   (shows sanitised config, no credentials)
- * TODO: remove or re-guard once email issue is resolved
+ * Debug routes — email diagnostics, admin login required (Authorization: Bearer <token>)
+ * Usage: POST /api/debug/email-test    body: { "to": "you@example.com" }
+ *        GET  /api/debug/email-config  (provider, addresses and host; keys and passwords only as "set")
  */
 const express = require("express");
 const router = express.Router();
+const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 const { sendEmail } = require("../services/emailService");
 const {
   HAS_RESEND, HAS_REAL_SMTP,
@@ -13,11 +13,10 @@ const {
   EMAIL_FROM, ADMIN_NOTIFICATION_EMAIL, RESEND_API_KEY,
 } = require("../config/env");
 
-// Guard always passes — remove this file once email is confirmed working
-function guard(req, res, next) { next(); }
+router.use(protect, authorizeRoles("super_admin", "admin"));
 
 /* GET /api/debug/email-config — shows what env vars are loaded */
-router.get("/email-config", guard, (req, res) => {
+router.get("/email-config", (req, res) => {
   res.json({
     provider: HAS_RESEND ? "resend" : HAS_REAL_SMTP ? "smtp" : "none",
     HAS_RESEND,
@@ -28,20 +27,20 @@ router.get("/email-config", guard, (req, res) => {
       SMTP_HOST: SMTP_HOST || "(not set)",
       SMTP_PORT,
       SMTP_SECURE,
-      SMTP_USER: SMTP_USER ? `${SMTP_USER.slice(0, 4)}…${SMTP_USER.split("@")[1] || ""}` : "(not set)",
-      SMTP_PASS: SMTP_PASS ? `${SMTP_PASS.length} chars — set` : "(not set)",
+      SMTP_USER: SMTP_USER ? "set" : "(not set)",
+      SMTP_PASS: SMTP_PASS ? "set" : "(not set)",
     },
     resend: {
-      RESEND_API_KEY: RESEND_API_KEY ? `${RESEND_API_KEY.slice(0, 8)}… — set` : "(not set)",
+      RESEND_API_KEY: RESEND_API_KEY ? "set" : "(not set)",
     },
   });
 });
 
-/* GET /api/debug/email-test?to=you@example.com — fires a real test email */
-router.get("/email-test", guard, async (req, res) => {
-  const to = req.query.to || ADMIN_NOTIFICATION_EMAIL;
-  if (!to) {
-    return res.status(400).json({ error: "Provide ?to=email@example.com or set ADMIN_NOTIFICATION_EMAIL env var." });
+/* POST /api/debug/email-test { to } — fires a real test email */
+router.post("/email-test", async (req, res) => {
+  const to = req.body?.to || ADMIN_NOTIFICATION_EMAIL;
+  if (typeof to !== "string" || !to) {
+    return res.status(400).json({ error: "Send { \"to\": \"email@example.com\" } or set ADMIN_NOTIFICATION_EMAIL env var." });
   }
 
   if (!HAS_RESEND && !HAS_REAL_SMTP) {
@@ -50,7 +49,7 @@ router.get("/email-test", guard, async (req, res) => {
       hint: "Set RESEND_API_KEY, or set SMTP_HOST + SMTP_USER + SMTP_PASS in Railway Variables.",
       config: {
         SMTP_HOST: SMTP_HOST || "(not set)",
-        SMTP_USER: SMTP_USER || "(not set)",
+        SMTP_USER: SMTP_USER ? "set" : "(not set)",
         SMTP_PASS: SMTP_PASS ? "set" : "(not set)",
         RESEND_API_KEY: RESEND_API_KEY ? "set" : "(not set)",
       },
