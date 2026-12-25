@@ -4,8 +4,10 @@ import type { Metadata } from "next";
 import { apiClient } from "../../../../lib/api-client";
 import { QuoteForm } from "../../../../components/forms/quote-form";
 import { Reveal } from "../../../../components/motion/reveal";
+import { CopyButton } from "../../../../components/ui/copy-button";
 import { ProductGallery } from "../../../../components/products/product-gallery";
-import Script from "next/script";
+import { JsonLd } from "../../../../components/seo/json-ld";
+import { SITE_URL } from "../../../../lib/site-config";
 
 export async function generateMetadata({
   params
@@ -47,24 +49,15 @@ export default async function ProductDetailPage({
     "@type": "Product",
     name: product.name,
     description: product.metaDescription || product.shortDescription || product.description || "",
-    image: galleryImages.map(i => i.url).filter(Boolean),
+    image: galleryImages.filter(i => !i.url.startsWith("data:")).map(i => new URL(i.url, SITE_URL).href),
     sku: (product as unknown as Record<string, unknown>).sku as string || undefined,
     brand: { "@type": "Brand", name: "TM Solutions" },
-    offers: {
-      "@type": "Offer",
-      availability: "https://schema.org/InStock",
-      priceCurrency: "INR",
-      seller: { "@type": "Organization", name: "TM Solutions" },
-    },
+    // No "offers": products are sold by quotation, with no public price or stock status
   };
 
   return (
     <>
-    <Script
-      id="product-jsonld"
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
-    />
+    <JsonLd data={productJsonLd} />
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12">
       {/* Breadcrumb */}
       <nav className="mb-8 flex items-center gap-2 text-sm text-muted">
@@ -99,7 +92,7 @@ export default async function ProductDetailPage({
             <div className="flex items-start justify-between gap-4">
               <div>
                 {product.sku && (
-                  <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted">{product.sku}</p>
+                  <CopyButton value={product.sku} label="Model number" />
                 )}
                 <h1 className="mt-1 text-3xl font-extrabold tracking-tight lg:text-4xl">{product.name}</h1>
               </div>

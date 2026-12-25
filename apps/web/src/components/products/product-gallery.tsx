@@ -21,18 +21,18 @@ export function ProductGallery({
   return (
     <div>
       {/* Main image */}
-      <div className="relative mb-4 h-72 overflow-hidden rounded-[2rem] border border-border/70 bg-panel shadow-card sm:h-96">
+      <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-[2rem] border border-border/70 bg-white shadow-card">
         {active ? (
           <Image
             src={active.url}
             alt={active.alt || productName}
             fill
-            className="object-cover transition-opacity duration-300"
+            className="object-contain p-4 sm:p-6"
             sizes="(max-width: 1024px) 100vw, 60vw"
             priority
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-border">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-slate-400">
             <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
               <rect x="6" y="9" width="36" height="30" rx="4" stroke="currentColor" strokeWidth="2" />
               <circle cx="18" cy="20" r="4" stroke="currentColor" strokeWidth="2" />
@@ -58,7 +58,7 @@ export function ProductGallery({
               key={i}
               type="button"
               onClick={() => setActiveIndex(i)}
-              className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-white transition-[border-color,opacity] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 i === activeIndex
                   ? "border-accent shadow-glow-sm"
                   : "border-border/60 hover:border-accent/40 opacity-70 hover:opacity-100"
@@ -68,7 +68,7 @@ export function ProductGallery({
                 src={img.url}
                 alt={img.alt || `${productName} view ${i + 1}`}
                 fill
-                className="object-cover"
+                className="object-contain p-1"
                 sizes="64px"
               />
             </button>

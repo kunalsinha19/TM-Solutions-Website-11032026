@@ -2,8 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { apiClient } from "../../../lib/api-client";
-import { Reveal } from "../../../components/motion/reveal";
-import { FloatingOrb } from "../../../components/motion/floating-orb";
+import { CategoryBanner } from "../../../components/products/category-banner";
 import { ProductsClient } from "../../../components/products/products-client";
 import {
   ProductGridSkeleton,
@@ -12,28 +11,50 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Products",
-  description:
-    "Browse TM Solutions' full product catalog — office accessories, sublimation printing, automation, and more.",
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string | string[] }>;
+}): Promise<Metadata> {
+  const { category } = await searchParams;
+  // Only real categories get their own canonical; any other value falls back to /products
+  const match =
+    typeof category === "string" && category
+      ? (await apiClient.getCategories()).find((c) => c.name.toLowerCase() === category.toLowerCase())
+      : undefined;
+
+  if (match) {
+    return {
+      title: match.name,
+      description: match.description || `Browse ${match.name} products from Tara Maa Solutions and request a quote.`,
+      alternates: { canonical: `/products?category=${encodeURIComponent(match.name)}` },
+    };
+  }
+  return {
+    title: "Products",
+    description:
+      "Browse post-press and print finishing machines from Tara Maa Solutions: paper cutters, glue binders, laminators, creasing, folding and more.",
+  };
+}
 
 // Async inner component — streamed in behind a Suspense boundary so the
 // page shell (hero, CTA) renders instantly while data is fetched.
-async function ProductsContent({ initialCategory }: { initialCategory?: string }) {
-  const products = await apiClient.getProducts().catch(() => []);
+async function ProductsContent() {
+  const [products, categories] = await Promise.all([
+    apiClient.getProducts().catch(() => []),
+    apiClient.getCategories(),
+  ]);
 
   if (products.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center gap-4 rounded-[2rem] border border-dashed border-border py-24 text-center">
-        <div className="text-4xl">📦</div>
-        <h2 className="text-xl font-semibold">No products yet</h2>
+        <h1 className="text-xl font-semibold">No products yet</h1>
         <p className="max-w-xs text-sm text-muted">
           The catalog is being populated. Come back shortly or send us your requirement directly.
         </p>
         <Link
           href="/quote"
-          className="mt-2 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white hover:bg-amber-700 transition-colors"
+          className="btn btn-primary mt-2"
         >
           Request a specific product
         </Link>
@@ -41,50 +62,32 @@ async function ProductsContent({ initialCategory }: { initialCategory?: string }
     );
   }
 
-  return <ProductsClient products={products} initialCategory={initialCategory} />;
+  return <ProductsClient products={products} categories={categories} />;
 }
 
 // The shell renders synchronously — no loading delay for the page itself.
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{ category?: string | string[] }>;
 }) {
-  const params = await searchParams;
-  const initialCategory = params.category;
+  const { category } = await searchParams;
+  const pendingTitle = typeof category === "string" && category ? category : "Our Products";
   return (
     <div className="relative">
-      {/* ── HERO ── */}
-      <section className="relative overflow-hidden px-4 pb-12 pt-14 sm:px-6 sm:pt-16">
-        <FloatingOrb size={400} top="-20%" right="-10%" color="rgba(180,83,9,0.08)" />
-        <div className="relative mx-auto max-w-7xl">
-          <Reveal>
-            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-accent">
-              Product Catalog
-            </p>
-            <h1 className="mt-3 text-4xl font-extrabold tracking-tight lg:text-5xl">
-              Our Products
-            </h1>
-            <p className="mt-4 max-w-2xl text-base text-muted sm:text-lg">
-              Browse our catalog, filter by category, and request a quote for any product in
-              minutes.
-            </p>
-          </Reveal>
-        </div>
-      </section>
-
       {/* ── PRODUCT GRID — streams in behind skeleton ── */}
-      <section className="px-4 pb-24 sm:px-6">
+      <section className="px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
         <div className="mx-auto max-w-7xl">
           <Suspense
             fallback={
               <div>
+                <CategoryBanner title={pendingTitle} description="Loading products…" />
                 <CategoryFilterSkeleton />
                 <ProductGridSkeleton count={6} />
               </div>
             }
           >
-            <ProductsContent initialCategory={initialCategory} />
+            <ProductsContent />
           </Suspense>
         </div>
       </section>
@@ -99,7 +102,7 @@ export default async function ProductsPage({
           </p>
           <Link
             href="/quote"
-            className="mt-6 inline-flex items-center gap-2 rounded-full bg-accent px-7 py-3.5 text-sm font-bold text-white shadow-glow-sm hover:shadow-glow hover:bg-amber-700 transition-all duration-200"
+            className="btn btn-primary mt-6"
           >
             Request a Custom Product
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">

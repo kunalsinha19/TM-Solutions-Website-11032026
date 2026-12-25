@@ -1,11 +1,9 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --font-sans: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+  --font-sans: var(--font-jakarta), "Segoe UI", sans-serif;
   --color-surface: #f8f5f0;
   --color-panel: #ffffff;
   --color-border: #e8dcc7;
@@ -15,6 +13,15 @@
   --color-accent-light: #fef3c7;
   --color-warm: #7c2d12;
   --color-gold: #d97706;
+  /* Stage: the surface product photos are multiplied onto. Stays light in every theme
+     because the photos are shot on white. */
+  --color-stage: #f1e6d3;
+  --color-on-stage: #0f172a;
+  /* Filled buttons: background/text pairs that hold 4.5:1 in each theme */
+  --color-action: #b45309;
+  --color-action-hover: #92400e;
+  --color-on-action: #ffffff;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light;
 }
 
@@ -28,6 +35,10 @@
   --color-accent-light: #1c1009;
   --color-warm: #fb923c;
   --color-gold: #fbbf24;
+  --color-stage: #ddd5c6;
+  --color-action: #f59e0b;
+  --color-action-hover: #fbbf24;
+  --color-on-action: #1c1009;
   color-scheme: dark;
 }
 
@@ -42,6 +53,10 @@
   --color-accent-light: #d1fae5;
   --color-warm: #047857;
   --color-gold: #10b981;
+  --color-stage: #d6f3e1;
+  --color-on-stage: #064e3b;
+  --color-action: #047857;
+  --color-action-hover: #065f46;
   color-scheme: light;
 }
 
@@ -64,6 +79,58 @@ body {
 a {
   color: inherit;
   text-decoration: none;
+}
+
+/* ---- Type ---- */
+@layer base {
+  h1, h2, h3 { text-wrap: balance; }
+  h1 { letter-spacing: -0.03em; }
+  h2 { letter-spacing: -0.022em; }
+  h3 { letter-spacing: -0.011em; }
+  p { text-wrap: pretty; }
+}
+
+@layer components {
+  .text-display {
+    font-size: clamp(2.25rem, 1.35rem + 3.6vw, 4.25rem);
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    font-weight: 800;
+    text-wrap: balance;
+  }
+
+  .btn {
+    display: inline-flex;
+    min-height: 3rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 9999px;
+    padding: 0.75rem clamp(1.125rem, 0.6rem + 2vw, 1.75rem);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    transition: transform 160ms var(--ease-out), background-color 180ms ease,
+      border-color 180ms ease, color 180ms ease;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--color-action); color: var(--color-on-action); }
+  .btn-secondary {
+    border: 1px solid var(--color-border);
+    background: var(--color-panel);
+    color: var(--color-text);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover { background: var(--color-action-hover); }
+    .btn-secondary:hover { border-color: var(--color-accent); color: var(--color-accent); }
+  }
+
+  /* Catalogue photos are shot on white: multiply turns them into cut-outs on the stage */
+  .stage-photo { object-fit: contain; mix-blend-mode: multiply; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active { transform: none; }
+  .animate-marquee, .animate-float-slow, .animate-pulse-glow { animation: none; }
 }
 
 /* ---- Gradient text ---- */
@@ -436,4 +503,27 @@ body.invoice-mode > main {
   position: static !important;
   z-index: auto !important;
   overflow: hidden !important;
+}
+
+/* ---- Product stage ---- */
+.stage-enter { animation: stage-enter 420ms var(--ease-out); }
+@keyframes stage-enter {
+  from { opacity: 0; transform: translateX(24px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-enter { animation: none; }
+}
+/* Transition, not keyframes, so sweeping across the category index retargets smoothly */
+.stage-swap {
+  opacity: 0;
+  transform: translateX(20px) scale(0.98);
+  transition: opacity 180ms ease, transform 180ms var(--ease-out);
+}
+.stage-swap[data-active="true"] {
+  opacity: 1;
+  transform: none;
+  transition: opacity 280ms ease, transform 420ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-swap, .stage-swap[data-active="true"] { transform: none; }
 }

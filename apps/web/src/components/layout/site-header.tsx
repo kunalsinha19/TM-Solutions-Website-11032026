@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -37,8 +38,7 @@ export function SiteHeader({
           <div className="flex min-w-0 items-center gap-2.5">
             <Link href="/" className="shrink-0 group" aria-label="Tara Maa Solutions home">
               {logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <Image
                   src={logoUrl}
                   alt="Tara Maa Solutions"
                   width={36}

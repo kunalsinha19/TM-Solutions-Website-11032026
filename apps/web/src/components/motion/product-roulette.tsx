@@ -32,7 +32,7 @@ function RouletteImage({ src, alt }: { src: string; alt: string }) {
       src={src}
       alt={alt}
       fill
-      className="object-cover"
+      className="object-contain p-2"
       sizes="260px"
       onError={() => setFailed(true)}
     />
@@ -67,7 +67,7 @@ export function ProductRoulette({ products }: { products: Product[] }) {
               className="flex w-[260px] shrink-0 flex-col gap-3 rounded-[1.5rem] border border-border/60 bg-surface p-4 hover:border-accent/30 transition-colors duration-200"
             >
               {/* Image thumbnail */}
-              <div className="relative h-36 overflow-hidden rounded-[1rem] bg-panel border border-border/40">
+              <div className="relative h-36 overflow-hidden rounded-[1rem] bg-white border border-border/40">
                 {imgUrl ? (
                   <RouletteImage src={imgUrl} alt={product.name} />
                 ) : (
@@ -78,7 +78,7 @@ export function ProductRoulette({ products }: { products: Product[] }) {
               {/* Meta row */}
               <div className="flex items-center justify-between gap-2">
                 {categoryTag && (
-                  <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-accent/80">
+                  <span className="truncate text-xs font-medium text-accent">
                     {categoryTag}
                   </span>
                 )}

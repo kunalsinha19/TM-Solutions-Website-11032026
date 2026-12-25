@@ -2,96 +2,99 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type PointerEvent } from "react";
+import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
 import type { Product } from "@tara-maa/shared-types";
+import { getProductImage } from "../../lib/category-media";
 
-function getFirstImageUrl(images: Product["images"]): string | null {
-  if (!images?.length) return null;
-  const first = images[0];
-  return typeof first === "string" ? first : (first as { url: string }).url || null;
-}
-
-function getFirstImageAlt(images: Product["images"], fallback: string): string {
-  if (!images?.length) return fallback;
-  const first = images[0];
-  return typeof first === "string" ? fallback : ((first as { alt?: string }).alt || fallback);
-}
+const SPRING = { stiffness: 180, damping: 22, mass: 0.6 };
+const DRIFT = 10; // px the photo follows the cursor
 
 export function ProductCard({
   product,
   priority = false,
+  size = "default",
 }: {
   product: Product & { price?: number };
   priority?: boolean;
+  /** "feature" fills a two-by-two grid cell */
+  size?: "default" | "feature";
 }) {
-  const imgUrl = getFirstImageUrl(product.images);
-  const imgAlt = getFirstImageAlt(product.images, product.name);
-  const categoryOrTag = product.tags?.[0] ?? "";
+  const image = getProductImage(product);
+  const category = product.tags?.[0] ?? "";
   const [imgFailed, setImgFailed] = useState(false);
+  const feature = size === "feature";
+
+  const reduceMotion = useReducedMotion();
+  const x = useSpring(useMotionValue(0), SPRING);
+  const y = useSpring(useMotionValue(0), SPRING);
+
+  function follow(e: PointerEvent<HTMLElement>) {
+    if (e.pointerType !== "mouse" || reduceMotion) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    x.set(((e.clientX - r.left) / r.width - 0.5) * DRIFT * 2);
+    y.set(((e.clientY - r.top) / r.height - 0.5) * DRIFT * 2);
+  }
+  function settle() {
+    x.set(0);
+    y.set(0);
+  }
 
   return (
     <Link
       href={`/products/${product.slug}`}
-      className="group relative flex flex-col rounded-[1.75rem] border border-border/70 bg-panel p-7 shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-card-hover hover:border-accent/30 overflow-hidden"
+      onPointerMove={follow}
+      onPointerLeave={settle}
+      className="group flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-panel transition-[transform,box-shadow,border-color] duration-200 ease-out active:scale-[0.985] [@media(hover:hover)]:hover:border-accent/40 [@media(hover:hover)]:hover:shadow-card-hover"
     >
-      {/* Shine overlay */}
-      <div className="absolute inset-0 bg-card-shine opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none rounded-[1.75rem]" />
-
-      {/* Featured badge */}
-      {product.isFeatured && (
-        <span className="absolute right-5 top-5 rounded-full bg-accent/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-accent">
-          Featured
-        </span>
-      )}
-
-      {/* Image */}
-      <div className="relative mb-5 h-44 overflow-hidden rounded-[1.25rem] bg-surface border border-border/50">
-        {imgUrl && !imgFailed ? (
-          <Image
-            src={imgUrl}
-            alt={imgAlt}
-            fill
-            className="object-cover transition-transform duration-500 group-hover:scale-105"
-            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-            priority={priority}
-            onError={() => setImgFailed(true)}
-          />
+      {/* Photos are square shots on white, so the well is white in every theme and never crops the machine */}
+      <div
+        className={`relative overflow-hidden bg-white ${
+          feature ? "aspect-[4/3] lg:aspect-auto lg:min-h-0 lg:flex-1" : "aspect-[4/3]"
+        }`}
+      >
+        {image && !imgFailed ? (
+          <motion.div style={{ x, y }} className={`absolute ${feature ? "inset-6 sm:inset-8" : "inset-4"}`}>
+            <Image
+              src={image.url}
+              alt={image.alt}
+              fill
+              className="object-contain transition-transform duration-500 ease-out [@media(hover:hover)]:group-hover:scale-[1.04]"
+              sizes={
+                feature
+                  ? "(max-width: 1024px) 100vw, 800px"
+                  : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 400px"
+              }
+              priority={priority}
+              onError={() => setImgFailed(true)}
+            />
+          </motion.div>
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-border">
-            <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-              <rect x="4" y="6" width="24" height="20" rx="3" stroke="currentColor" strokeWidth="1.5"/>
-              <circle cx="12" cy="13" r="2.5" stroke="currentColor" strokeWidth="1.5"/>
-              <path d="M4 22l6-5 5 4 4-3 9 7" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
-            </svg>
-            <span className="text-xs">No image yet</span>
+          <div className="flex h-full w-full items-center justify-center text-sm text-slate-500">
+            Photo on request
           </div>
         )}
-      </div>
-
-      {/* Category + SKU row */}
-      <div className="flex items-center gap-2 mb-2">
-        {categoryOrTag && (
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-accent/80">
-            {categoryOrTag}
-          </span>
-        )}
-        {product.sku && (
-          <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted bg-surface px-2 py-0.5 rounded-full border border-border/60 ml-auto">
-            {product.sku}
+        {product.isFeatured && (
+          <span className="absolute left-4 top-4 rounded-full bg-[var(--color-action)] px-3 py-1 text-xs font-semibold text-[var(--color-on-action)]">
+            Featured
           </span>
         )}
       </div>
 
-      <h3 className="text-lg font-semibold leading-snug">{product.name}</h3>
-      <p className="mt-2 text-sm leading-relaxed text-muted flex-1">
-        {product.shortDescription || product.metaDescription}
-      </p>
-
-      {/* CTA row */}
-      <div className="mt-5 flex items-center justify-end">
-        <span className="flex items-center gap-1.5 text-sm font-semibold text-accent group-hover:gap-2.5 transition-all duration-200">
+      <div className={`flex flex-col border-t border-border/70 ${feature ? "p-6 sm:p-7" : "flex-1 p-5"}`}>
+        {category && <p className="text-[0.8125rem] font-medium text-accent">{category}</p>}
+        <h3 className={`mt-1 break-words font-bold leading-snug ${feature ? "text-xl sm:text-2xl" : "text-[1.0625rem]"}`}>
+          {product.name}
+        </h3>
+        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">
+          {product.shortDescription || product.metaDescription}
+        </p>
+        <span className="mt-auto flex items-center gap-1.5 pt-4 text-sm font-semibold text-accent">
           View details
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <svg
+            width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"
+            className="transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:translate-x-1"
+          >
             <path d="M1 7h12M7 1l6 6-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
         </span>

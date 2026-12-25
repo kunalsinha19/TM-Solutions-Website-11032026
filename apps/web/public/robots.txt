@@ -3,5 +3,5 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 
-# Canonical domain — www redirects to non-www (301)
-Sitemap: https://tmsolutionsindia.com/sitemap.xml
+# Canonical domain is www
+Sitemap: https://www.tmsolutionsindia.com/sitemap.xml

@@ -1,5 +1,14 @@
 import type { Config } from "tailwindcss";
 
+// Tailwind 3 cannot apply opacity modifiers (bg-accent/10) to a bare var() colour and
+// silently emits nothing. Solid uses stay a plain var(); only modified uses need color-mix.
+function token(name: string) {
+  return (({ opacityValue }: { opacityValue?: string | number }) =>
+    opacityValue === undefined || String(opacityValue).startsWith("var(")
+      ? `var(${name})`
+      : `color-mix(in srgb, var(${name}) calc(${opacityValue} * 100%), transparent)`) as unknown as string;
+}
+
 const config: Config = {
   content: [
     "./src/**/*.{ts,tsx}",
@@ -8,15 +17,17 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        surface: "var(--color-surface)",
-        panel: "var(--color-panel)",
-        border: "var(--color-border)",
-        text: "var(--color-text)",
-        muted: "var(--color-muted)",
-        accent: "var(--color-accent)",
-        "accent-light": "var(--color-accent-light)",
-        warm: "var(--color-warm)",
-        gold: "var(--color-gold)"
+        surface: token("--color-surface"),
+        panel: token("--color-panel"),
+        border: token("--color-border"),
+        text: token("--color-text"),
+        muted: token("--color-muted"),
+        accent: token("--color-accent"),
+        "accent-light": token("--color-accent-light"),
+        warm: token("--color-warm"),
+        gold: token("--color-gold"),
+        stage: token("--color-stage"),
+        "on-stage": token("--color-on-stage")
       },
       fontFamily: {
         sans: ["var(--font-sans)"]
@@ -39,6 +50,10 @@ const config: Config = {
         "pulse-glow": "pulse-glow 3s ease-in-out infinite",
         marquee: "marquee 30s linear infinite",
         "fade-up": "count-up 0.6s ease-out forwards"
+      },
+      transitionTimingFunction: {
+        out: "cubic-bezier(0.23, 1, 0.32, 1)",
+        drawer: "cubic-bezier(0.32, 0.72, 0, 1)"
       },
       borderRadius: {
         "4xl": "2rem",
