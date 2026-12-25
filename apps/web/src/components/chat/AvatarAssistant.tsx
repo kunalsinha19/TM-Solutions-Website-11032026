@@ -41,9 +41,21 @@ function extractOptions(text: string): { clean: string; options: string[] | null
 const GREETING = "Namaste! I'm Tara, your personal advisor at Tara Maa Solutions. Whether you're looking for the right industrial product or want to send us your requirement — I'm here to help. What can I do for you today?";
 
 // ── Language detection using Unicode script ranges ────────────────────────────
-function detectLang(text: string): string {
+// Everyday words that appear in Marathi but not in Hindi
+const MARATHI = new Set("आहे आहेत आहात आणि तुम्ही तुम्हाला तुमचा तुमची तुमचे तुमच्या आम्ही आम्हाला आमच्या आमचे मला माझे माझी माझा काय नाही हवे हवी हवा पाहिजे कसे कशी किती साठी होय".split(" "));
+const HINDI = new Set("है हैं हूँ हूं हो नहीं क्या मुझे मैं आप आपको आपका आपके हमारे हमें और का की के को में से चाहिए".split(" "));
+// Same script, so go by the words; a line with no telling word follows the chat so far
+function isMarathi(text: string, chatLang: string): boolean {
+  const words = text.split(/[^\u0900-\u097F]+/);
+  if (words.some(w => MARATHI.has(w))) return true;
+  if (words.some(w => HINDI.has(w))) return false;
+  return chatLang === "mr-IN" || text.includes("ळ");
+}
+
+function detectLang(text: string, chatLang = ""): string {
   if (/[一-鿿㐀-䶿＀-￯　-〿]/.test(text)) return "zh-CN"; // Chinese / Mandarin
-  if (/[ऀ-ॿ]/.test(text)) return "hi-IN";  // Devanagari → Hindi / Marathi
+  if (/[\u0900-\u097F]/.test(text)) return isMarathi(text, chatLang) ? "mr-IN" : "hi-IN"; // Devanagari
+  if (/[\u0B00-\u0B7F]/.test(text)) return "or-IN";  // Odia
   if (/[஀-௿]/.test(text)) return "ta-IN";  // Tamil
   if (/[ఀ-౿]/.test(text)) return "te-IN";  // Telugu
   if (/[ঀ-৿]/.test(text)) return "bn-IN";  // Bengali
@@ -60,23 +72,9 @@ function detectLang(text: string): string {
 }
 
 // ── TTS tuning per language ────────────────────────────────────────────────────
-// Indian voices need slightly slower rate (0.75) for intelligibility.
-// Pitch 1.05–1.08 adds warmth without sounding odd on most voices.
-const LANG_TTS: Record<string, { rate: number; pitch: number; volume: number }> = {
-  "zh-CN": { rate: 0.75, pitch: 1.0,  volume: 1 },
-  "zh-TW": { rate: 0.75, pitch: 1.0,  volume: 1 },
-  "hi-IN": { rate: 0.75, pitch: 1.06, volume: 1 },
-  "mr-IN": { rate: 0.75, pitch: 1.06, volume: 1 },
-  "ta-IN": { rate: 0.74, pitch: 1.04, volume: 1 },
-  "te-IN": { rate: 0.74, pitch: 1.04, volume: 1 },
-  "bn-IN": { rate: 0.75, pitch: 1.05, volume: 1 },
-  "gu-IN": { rate: 0.75, pitch: 1.04, volume: 1 },
-  "kn-IN": { rate: 0.74, pitch: 1.04, volume: 1 },
-  "ml-IN": { rate: 0.74, pitch: 1.04, volume: 1 },
-  "pa-IN": { rate: 0.75, pitch: 1.05, volume: 1 },
-  "ar-SA": { rate: 0.78, pitch: 1.0,  volume: 1 },
-  "en-IN": { rate: 0.82, pitch: 1.06, volume: 1 },
-};
+// Only used for the browser's own voice, when the natural voice is unavailable.
+// Close to normal speed and pitch: slowing a voice down makes it sound robotic.
+const BROWSER_RATE: Record<string, number> = { "en-IN": 0.97, "zh-CN": 0.92, "zh-TW": 0.92, "ar-SA": 0.95 };
 
 // ── Text pre-processing for natural speech ────────────────────────────────────
 // Removes markdown syntax, bullet formatting, and patterns that cause robotic
@@ -115,6 +113,13 @@ function cleanForSpeech(text: string, lang: string): string {
     t = t.replace(/₹\s?(\d[\d,]*)/g, "$1 Rupees");
   }
 
+  // Emoji are read out by name ("smiling face") by some voices
+  t = t.replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F\u200D]/gu, "");
+
+  // Emails as a person would say them, and phone numbers digit by digit
+  t = t.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, m => m.replace("@", " at ").replace(/\./g, " dot "));
+  t = t.replace(/\+?\d[\d\s-]{8,}\d/g, m => m.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "").replace(/(\d{5})(?=\d)/g, "$1, ").replace(/\d(?=\d)/g, "$& "));
+
   // Collapse multiple blank lines
   t = t.replace(/\n{3,}/g, "\n\n");
 
@@ -126,6 +131,14 @@ function cleanForSpeech(text: string, lang: string): string {
 
 // TTS queue item (carries language so voice stays correct per sentence)
 type SpeechItem = { text: string; lang: string };
+type ReadySpeech = { text: string; lang: string; audio: Promise<Blob | null> | null };
+
+// Languages the natural voice speaks; the rest use the browser's voice
+const NATURAL_LANGS = new Set(["en-IN", "hi-IN", "mr-IN", "ta-IN", "te-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "pa-IN", "or-IN"]);
+// A moment of silence, played on the visitor's tap so phones allow Tara to speak after it
+const SILENCE = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
+// A full stop here does not end the sentence: "e.g.", "Rs.", "1."
+const NOT_AN_END = /(?:\b(?:e\.g|i\.e|etc|vs|approx|no|mr|mrs|ms|dr|rs|pvt|ltd)|(?:^|\s)\d+)\.\s*$/i;
 
 // ── Lead analysis (runs client-side, zero extra API cost) ─────────────────────
 function analyzeSession(msgs: Message[]) {
@@ -384,6 +397,13 @@ export default function AvatarAssistant() {
   // Generation counter — incremented on every cancel/new-message so stale
   // onend/onerror callbacks from a previous utterance chain become no-ops.
   const speakGenRef  = useRef(0);
+  const voiceOnRef   = useRef(true);
+  // Natural voice: one reused player, and the next line fetched while this one plays
+  const naturalOn    = useRef(false);
+  const naturalFails = useRef(0);
+  const playerRef    = useRef<HTMLAudioElement | null>(null);
+  const audioUrl     = useRef("");
+  const readySpeech  = useRef<ReadySpeech | null>(null);
   // Stable ref to speakNext so onend closures always call the latest version
   // regardless of which closure captured it — prevents double-chain on re-render.
   const speakNextRef = useRef<() => void>(() => {});
@@ -394,6 +414,10 @@ export default function AvatarAssistant() {
     synthRef.current  = window.speechSynthesis;
     const tts = "speechSynthesis" in window;
     setHasTTS(tts);
+    fetch("/api/voice")
+      .then(res => (res.ok ? res.json() : null))
+      .then(d => { naturalOn.current = Boolean(d?.enabled); })
+      .catch(() => { /* keep the browser voice */ });
 
     if (tts) {
       const loadVoices = () => {
@@ -460,7 +484,7 @@ export default function AvatarAssistant() {
     // Filter out clearly non-Indian male voices only; keep all Indian voices regardless of gender
     // so we don't accidentally block "Google हिन्दी", "Google Tamil", etc.
     const knownMaleRe = /\b(david|mark|daniel|jorge|thomas|fred|bruce|arthur|aaron|albert|xander|carlos|enrique|ralph|junior|bad news|hysterical|boing|cellos|deranged|organ|pipe)\b/i;
-    const isIndianLang = ["hi","mr","ta","te","bn","gu","kn","ml","pa"].includes(primary);
+    const isIndianLang = ["hi","mr","ta","te","bn","gu","kn","ml","pa","or"].includes(primary);
     const voices = allVoices.filter(v =>
       isIndianLang || !(knownMaleRe.test(v.name) && !/female|woman/i.test(v.name))
     );
@@ -473,12 +497,14 @@ export default function AvatarAssistant() {
     const famLang   = (v: SpeechSynthesisVoice) => v.lang.startsWith(primary + "-");
 
     return (
+      // Tier 0 — exact lang, the device's most natural voice
+      voices.find(v => exactLang(v) && isNeural(v) && isFemale(v)) ||
       // Tier 1 — exact lang, Google neural female (best quality on Android)
       voices.find(v => exactLang(v) && isGoogle(v) && isFemale(v)) ||
       // Tier 2 — exact lang, Google (Google TTS pronounces Indian languages best)
       voices.find(v => exactLang(v) && isGoogle(v)) ||
-      // Tier 3 — exact lang, any neural female
-      voices.find(v => exactLang(v) && isNeural(v) && isFemale(v)) ||
+      // Tier 3 — exact lang, any neural voice
+      voices.find(v => exactLang(v) && isNeural(v)) ||
       // Tier 4 — exact lang, female
       voices.find(v => exactLang(v) && isFemale(v)) ||
       // Tier 5 — exact lang, any
@@ -506,57 +532,131 @@ export default function AvatarAssistant() {
     );
   }, []);
 
+  // ── Natural voice ─────────────────────────────────────────────────────────
+  const fetchSpeech = useCallback(async (text: string, lang: string): Promise<Blob | null> => {
+    try {
+      const res = await fetch("/api/voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, lang }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      naturalFails.current = 0;
+      return await res.blob();
+    } catch {
+      // Two failures in a row: stay with the browser voice for this visit
+      if (++naturalFails.current >= 2) naturalOn.current = false;
+      return null;
+    }
+  }, []);
+
+  // Take the next line to speak. Short sentences are joined so she flows
+  // from one to the next like a person instead of stopping after each.
+  const takeSpeech = useCallback((): ReadySpeech | null => {
+    while (speechQueue.current.length > 0) {
+      const { text: first, lang } = speechQueue.current.shift()!;
+      let text = cleanForSpeech(first, lang);
+      const natural = naturalOn.current && NATURAL_LANGS.has(lang);
+      while (natural && speechQueue.current[0]?.lang === lang && text.length + speechQueue.current[0].text.length < 260) {
+        text = `${text} ${cleanForSpeech(speechQueue.current.shift()!.text, lang)}`.trim();
+      }
+      if (/[\p{L}\p{N}]/u.test(text)) return { text, lang, audio: natural ? fetchSpeech(text, lang) : null };
+    }
+    return null;
+  }, [fetchSpeech]);
+
+  const prepareNext = useCallback(() => {
+    if (naturalOn.current && !readySpeech.current) readySpeech.current = takeSpeech();
+  }, [takeSpeech]);
+
+  // Phones only allow sound that starts from a tap, so open the player on one
+  const unlockAudio = useCallback(() => {
+    if (playerRef.current || !naturalOn.current) return;
+    playerRef.current = new Audio(SILENCE);
+    playerRef.current.play().catch(() => { /* the browser voice takes over */ });
+  }, []);
+
+  const stopSpeech = useCallback(() => {
+    speakGenRef.current++;        // callbacks from the stopped line become no-ops
+    synthRef.current?.cancel();
+    playerRef.current?.pause();
+    speechQueue.current = [];
+    readySpeech.current = null;
+    isSpeaking.current = false;
+    streamBuffer.current = "";
+    setSpeakingLang("");
+  }, []);
+
+  useEffect(() => () => {
+    playerRef.current?.pause();
+    if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
+  }, []);
+
   // ── TTS queue ─────────────────────────────────────────────────────────────
-  const speakNext = useCallback(() => {
-    if (!hasTTS || !voiceOn || speechQueue.current.length === 0) {
+  const speakNext = useCallback(async () => {
+    const item = hasTTS && voiceOnRef.current ? readySpeech.current ?? takeSpeech() : null;
+    readySpeech.current = null;
+    if (!item) {
       isSpeaking.current = false;
-      streamBuffer.current = "";
       setSpeakingLang("");
-      setAvatarState("idle");
-      if (hasSR && voiceOn && isOpen) setTimeout(() => startListening(), 700);
+      setAvatarState(s => (s === "speaking" ? "idle" : s));
+      if (hasSR && voiceOnRef.current && isOpen) {
+        const gen = speakGenRef.current;
+        setTimeout(() => { if (speakGenRef.current === gen && !isSpeaking.current) startListening(); }, 700);
+      }
       return;
     }
-    const item = speechQueue.current.shift()!;
-    const { rate, pitch, volume } = LANG_TTS[item.lang] ?? LANG_TTS["en-IN"];
-    const cleaned = cleanForSpeech(item.text, item.lang);
-    if (!cleaned) { speakNextRef.current(); return; }
 
-    const v = getVoiceForLang(item.lang);
-
-    // If text contains non-Latin script (Devanagari, Tamil, Chinese, Arabic, …)
-    // but no native voice found for that language, skip to avoid garbled phonemic reading.
-    const primaryLang = item.lang.split("-")[0];
-    const hasNativeVoice = v != null && (v.lang === item.lang || v.lang.startsWith(primaryLang + "-"));
-    const hasNonLatinText = /[^ -ɏḀ-ỿ]/.test(cleaned);
-    if (hasNonLatinText && !hasNativeVoice) { speakNextRef.current(); return; }
-
-    // Snapshot generation so a stale onend/onerror (e.g. from a cancelled
-    // utterance after sendMessage) becomes a no-op — fixes voice overlap.
+    // Snapshot generation so callbacks from a stopped line become no-ops.
     const gen = ++speakGenRef.current;
-
-    const utt = new SpeechSynthesisUtterance(cleaned);
-    utt.lang   = item.lang;
-    utt.rate   = rate;
-    utt.pitch  = pitch + (Math.random() * 0.06 - 0.03);
-    utt.volume = volume;
-    if (v) utt.voice = v;
-    utt.onstart = () => {
-      if (speakGenRef.current !== gen) return;
+    const current = () => speakGenRef.current === gen;
+    const started = () => {
+      if (!current()) return;
       setAvatarState("speaking");
       setSpeakingLang(item.lang !== "en-IN" ? item.lang : "");
+      prepareNext();
     };
-    utt.onend = () => {
-      if (speakGenRef.current !== gen) return;
+    const finished = () => {
+      if (!current()) return;
       setSpeakingLang("");
       speakNextRef.current();
     };
-    utt.onerror = () => {
-      if (speakGenRef.current !== gen) return;
-      setSpeakingLang("");
-      speakNextRef.current();
-    };
+
+    const blob = await item.audio;
+    if (!current()) return;
+    if (blob) {
+      const player = (playerRef.current ??= new Audio());
+      if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
+      audioUrl.current = URL.createObjectURL(blob);
+      player.onended = finished;
+      player.src = audioUrl.current;
+      try {
+        await player.play();
+        started();
+        return;
+      } catch {
+        if (!current()) return;   // stopped before it began
+      }
+    }
+
+    // Browser voice. Marathi can be read by a Hindi voice; other scripts are
+    // skipped when the device has no voice for them, to avoid garbled reading.
+    let lang = item.lang;
+    let v = getVoiceForLang(lang);
+    const native = () => v != null && v.lang.replace("_", "-").startsWith(lang.split("-")[0] + "-");
+    if (lang === "mr-IN" && !native()) { lang = "hi-IN"; v = getVoiceForLang(lang); }
+    if (/[^\u0000-\u024F\u1E00-\u1EFF\u2000-\u206F\u20B9]/.test(item.text) && !native()) { finished(); return; }
+
+    const utt = new SpeechSynthesisUtterance(item.text);
+    utt.lang = lang;
+    utt.rate = BROWSER_RATE[lang] ?? 0.95;
+    if (v) utt.voice = v;
+    utt.onstart = started;
+    utt.onend   = finished;
+    utt.onerror = finished;
     synthRef.current?.speak(utt);
-  }, [hasTTS, hasSR, voiceOn, isOpen, getVoiceForLang]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hasTTS, hasSR, isOpen, getVoiceForLang, takeSpeech, prepareNext]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Always keep speakNextRef pointing at the latest version so onend closures
   // never invoke a stale capture after a re-render.
@@ -609,40 +709,43 @@ export default function AvatarAssistant() {
   // ── Extract sentences from stream for real-time TTS ───────────────────────
   const extractSentences = useCallback((chunk: string) => {
     streamBuffer.current += chunk;
-    // Universal boundary: Latin .!? + Devanagari danda (।) + Chinese/Japanese stops 。！？
-    const re = /[^.!?।。！？\n]+[.!?।。！？\n](?:\s|$)?/g;
+    // Leave the OPTIONS / SUBMIT_QUOTE tokens in the buffer: they are not sentences
+    const token = streamBuffer.current.search(/OPTIONS:|SUBMIT_QUOTE:/);
+    const ready = token === -1 ? streamBuffer.current : streamBuffer.current.slice(0, token);
+    // A sentence ends at .!? followed by a space (so "9.5" and emails stay whole),
+    // a danda, a Chinese stop or a new line.
+    const re = /[.!?]+["')\]]*\s+|[।॥。！？]+\s*|\n+/g;
     let m: RegExpExecArray | null;
     let last = 0;
-    while ((m = re.exec(streamBuffer.current)) !== null) {
-      const s = m[0].trim();
-      if (s.length > 1) {
-        // Detect language per sentence so mixed-language bot responses use the correct voice
-        speechQueue.current.push({ text: s, lang: detectLang(s) });
-      }
+    while ((m = re.exec(ready)) !== null) {
+      const s = ready.slice(last, re.lastIndex);
+      if (NOT_AN_END.test(s)) continue;
+      // Detect language per sentence so mixed-language replies use the right voice
+      if (s.trim().length > 1) speechQueue.current.push({ text: s.trim(), lang: detectLang(s, currentLang.current) });
       last = re.lastIndex;
     }
     streamBuffer.current = streamBuffer.current.slice(last);
-    if (!isSpeaking.current && speechQueue.current.length > 0 && hasTTS && voiceOn) {
+    if (!hasTTS || !voiceOnRef.current) { speechQueue.current = []; return; }
+    if (isSpeaking.current) {
+      prepareNext();
+    } else if (speechQueue.current.length > 0) {
       isSpeaking.current = true;
       speakNextRef.current();
     }
-  }, [hasTTS, voiceOn]);
+  }, [hasTTS, prepareNext]);
 
   // ── Send message ───────────────────────────────────────────────────────────
   const sendMessage = useCallback(async (text: string) => {
     if (!text.trim()) return;
-    synthRef.current?.cancel();
-    speakGenRef.current++;        // invalidate any in-flight onend callbacks
-    speechQueue.current = [];
-    isSpeaking.current = false;
-    streamBuffer.current = "";
+    stopSpeech();
+    unlockAudio();
     recogRef.current?.stop();
 
     setInputText("");
     setOtherInputActive(false);
     setOtherInputText("");
     // Detect language from what the user typed/said — TTS + recognition follow suit
-    currentLang.current = detectLang(text);
+    currentLang.current = detectLang(text, currentLang.current);
     const now = Date.now();
     const userMsg: Message = { role: "user", text, ts: now };
     setMessages(prev => [...prev, userMsg]);
@@ -694,14 +797,20 @@ export default function AvatarAssistant() {
 
       if (streamBuffer.current.trim()) {
         const tail = streamBuffer.current.trim();
-        speechQueue.current.push({ text: tail, lang: detectLang(tail) });
+        speechQueue.current.push({ text: tail, lang: detectLang(tail, currentLang.current) });
         streamBuffer.current = "";
       }
-      if (!isSpeaking.current && speechQueue.current.length > 0 && hasTTS && voiceOn) {
+      if (!hasTTS || !voiceOnRef.current) {
+        speechQueue.current = [];
+        setAvatarState("idle");
+      } else if (isSpeaking.current) {
+        prepareNext();
+      } else if (speechQueue.current.length > 0) {
         isSpeaking.current = true;
-        speakNext();
+        speakNextRef.current();
+      } else {
+        setAvatarState(s => (s === "thinking" ? "idle" : s));
       }
-      if (!hasTTS || !voiceOn) setAvatarState("idle");
 
       // Handle quote submission token
       const match = SUBMIT_QUOTE_RE.exec(fullText);
@@ -757,10 +866,11 @@ export default function AvatarAssistant() {
       setMessages(prev => [...(replyStarted ? prev.slice(0, -1) : prev), errorMsg]);
       setAvatarState("idle");
     }
-  }, [messages, hasTTS, voiceOn, extractSentences, speakNext, isOpen, quoteSubmitted, saveSession]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [messages, hasTTS, extractSentences, prepareNext, stopSpeech, unlockAudio, isOpen, quoteSubmitted, saveSession]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Open / close ───────────────────────────────────────────────────────────
   const open = useCallback(() => {
+    unlockAudio();
     setIsOpen(true);
     setUnread(0);
     if (!hasOpened) {
@@ -773,18 +883,16 @@ export default function AvatarAssistant() {
         speakNextRef.current();
       }
     }
-  }, [hasOpened, hasTTS, voiceOn]);
+  }, [hasOpened, hasTTS, voiceOn, unlockAudio]);
 
   const close = useCallback(() => {
-    synthRef.current?.cancel();
+    stopSpeech();
     recogRef.current?.stop();
-    speechQueue.current = [];
-    isSpeaking.current = false;
     setIsOpen(false);
     setAvatarState("idle");
     // Save session on close
     saveSession(messages, quoteSubmitted);
-  }, [messages, quoteSubmitted, saveSession]);
+  }, [messages, quoteSubmitted, saveSession, stopSpeech]);
 
   const stateLabel = { idle: "Type or tap mic", listening: "Listening…", thinking: "Thinking…", speaking: "Tap mic or type to interrupt" }[avatarState];
   const showPortrait = messages.length <= 1;
@@ -792,7 +900,7 @@ export default function AvatarAssistant() {
   const LANG_LABELS: Record<string, string> = {
     "hi-IN": "Hindi", "mr-IN": "Marathi", "ta-IN": "Tamil", "te-IN": "Telugu",
     "bn-IN": "Bengali", "gu-IN": "Gujarati", "kn-IN": "Kannada", "ml-IN": "Malayalam",
-    "pa-IN": "Punjabi", "zh-CN": "Mandarin", "zh-TW": "Chinese", "ar-SA": "Arabic",
+    "pa-IN": "Punjabi", "or-IN": "Odia", "zh-CN": "Mandarin", "zh-TW": "Chinese", "ar-SA": "Arabic",
   };
 
   const lastBotIdx = messages.reduce((acc, m, i) => m.role === "bot" ? i : acc, -1);
@@ -817,7 +925,12 @@ export default function AvatarAssistant() {
         <div className="flex items-center gap-2">
           {hasTTS && (
             <button
-              onClick={() => { setVoiceOn(v => !v); synthRef.current?.cancel(); }}
+              onClick={() => {
+                voiceOnRef.current = !voiceOn;
+                setVoiceOn(!voiceOn);
+                stopSpeech();
+                if (avatarState === "speaking") setAvatarState("idle");
+              }}
               title={voiceOn ? "Mute Tara" : "Unmute Tara"}
               aria-label={voiceOn ? "Mute Tara" : "Unmute Tara"}
               className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 transition-[transform,background-color] duration-150 hover:bg-white/25 active:scale-95"
@@ -1028,11 +1141,7 @@ export default function AvatarAssistant() {
               } else {
                 // Interrupt Tara mid-speech if needed, then listen
                 if (avatarState === "speaking") {
-                  synthRef.current?.cancel();
-                  speakGenRef.current++;
-                  speechQueue.current = [];
-                  isSpeaking.current = false;
-                  streamBuffer.current = "";
+                  stopSpeech();
                   setAvatarState("idle");
                 }
                 startListening();
