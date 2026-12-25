@@ -19,8 +19,8 @@ export const SITE_CONFIG = {
     "https://www.youtube.com/@Taramaaindia",
 
   /** Full profile addresses. While one is empty, its icon is hidden everywhere on the site. */
-  instagramUrl: process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? "",
-  facebookUrl: process.env.NEXT_PUBLIC_FACEBOOK_URL ?? "",
+  instagramUrl: process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? "https://www.instagram.com/taramaasolutions/",
+  facebookUrl: process.env.NEXT_PUBLIC_FACEBOOK_URL ?? "https://www.facebook.com/people/Tara-Maa/61592993606834/",
 
   /** Contact email — overrides the value pulled from WebsiteSettings for static components. */
   contactEmail:
