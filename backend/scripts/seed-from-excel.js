@@ -2,21 +2,25 @@
  * Seed script — clears and repopulates categories + products from seed-data.json
  * Generated from TARA_MAA_SOLUTIONS_Products.xlsx (184 products, 10 categories)
  *
- * Usage:
- *   MONGODB_URI="mongodb+srv://..." node backend/scripts/seed-from-excel.js
+ * DELETES every existing product and category first, including admin edits.
  *
- * Or with .env in backend/:
+ * Reads MONGODB_URI from the environment or backend/.env. Never write it in this file.
  *   cd backend && node scripts/seed-from-excel.js
+ *
+ * It shows the target database and asks you to type its name before deleting.
+ * Without a terminal, pass the name instead: --confirm=<database name>
+ *
+ * If a mongodb+srv:// address fails with a DNS error, use the standard
+ * mongodb:// connection string from Atlas in MONGODB_URI.
  */
 
 const mongoose = require("mongoose");
 const path = require("path");
+const readline = require("readline/promises");
+require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 const seedData = require(path.join(__dirname, "seed-data.json"));
 
-// Hardcoded direct replica-set URI — no SRV lookup, no .env interference.
-// Hosts: resolved from Atlas SRV record. ReplicaSet: from Atlas TXT record.
-const MONGO_URI =
-  "mongodb://taraadmin:taraadmin@ac-jcplrdz-shard-00-00.2b2mvqt.mongodb.net:27017,ac-jcplrdz-shard-00-01.2b2mvqt.mongodb.net:27017,ac-jcplrdz-shard-00-02.2b2mvqt.mongodb.net:27017/taramaadb?ssl=true&replicaSet=atlas-nd3cr9-shard-0&authSource=admin&retryWrites=true&w=majority";
+const { MONGODB_URI } = process.env;
 
 // ── Schemas (inline to avoid import issues) ──────────────────────────────────
 
@@ -56,10 +60,33 @@ const Product = mongoose.models.Product || mongoose.model("Product", productSche
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
+async function confirmWipe() {
+  const { name, host } = mongoose.connection;
+  const [products, categories] = await Promise.all([Product.countDocuments(), Category.countDocuments()]);
+  console.log(`\nThis deletes all ${products} products and ${categories} categories in "${name}" on ${host}.`);
+
+  const flag = process.argv.find((arg) => arg.startsWith("--confirm="));
+  let answer = flag ? flag.slice("--confirm=".length) : "";
+  if (!flag && process.stdin.isTTY) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    answer = await rl.question("Type the database name to continue: ");
+    rl.close();
+  }
+  if (answer.trim() !== name) {
+    throw new Error("Not confirmed. Nothing was deleted.");
+  }
+}
+
 async function seed() {
+  if (!MONGODB_URI) {
+    throw new Error("MONGODB_URI is not set. Add it to backend/.env or the environment.");
+  }
+
   console.log("Connecting to MongoDB…");
-  await mongoose.connect(MONGO_URI);
+  await mongoose.connect(MONGODB_URI);
   console.log("Connected.");
+
+  await confirmWipe();
 
   // 1. Wipe existing data
   console.log("\nClearing existing products and categories…");
@@ -132,6 +159,6 @@ async function seed() {
 }
 
 seed().catch((err) => {
-  console.error("Seed failed:", err);
+  console.error("Seed failed:", err.message);
   process.exit(1);
 });
