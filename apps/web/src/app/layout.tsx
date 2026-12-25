@@ -6,7 +6,8 @@ import { SiteFooter } from "../components/layout/site-footer";
 import { SiteHeader } from "../components/layout/site-header";
 import { ScrollToTop } from "../components/layout/scroll-to-top";
 import { apiClient } from "../lib/api-client";
-import { SITE_URL } from "../lib/site-config";
+import { TopBar } from "../components/layout/top-bar";
+import { SITE_URL, SOCIAL_LINKS } from "../lib/site-config";
 import { JsonLd } from "../components/seo/json-ld";
 import VisitorTracker from "../components/analytics/VisitorTracker";
 import AvatarAssistant from "../components/chat/AvatarAssistant";
@@ -133,6 +134,7 @@ export default async function RootLayout({
     },
     sameAs: [
       "https://wa.me/917595056476",
+      ...SOCIAL_LINKS.map((s) => s.url),
       "https://www.tmsolutionsindia.com",
     ],
     hasOfferCatalog: {
@@ -162,6 +164,7 @@ export default async function RootLayout({
         <JsonLd data={localBusinessJsonLd} />
         <VisitorTracker />
         <ScrollToTop />
+        <TopBar email={contactEmail} phone={contactPhone} />
         <SiteHeader logoUrl={logoUrl} contactEmail={contactEmail} contactPhone={contactPhone} />
         <main className="relative z-10">{children}</main>
         <SiteFooter />

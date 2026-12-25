@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ThemeToggle } from "../theme/theme-toggle";
+import { SocialLinks } from "./social-links";
 import { TranslateWidget } from "../translate/translate-widget";
 
 const navLinks: Array<{ href: string; label: string; youtube?: boolean }> = [
@@ -32,18 +33,18 @@ export function SiteHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-border/50 bg-surface/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-border/50 bg-surface/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3">
-          {/* Logo + contact info */}
+          {/* Logo */}
           <div className="flex min-w-0 items-center gap-2.5">
             <Link href="/" className="shrink-0 group" aria-label="Tara Maa Solutions home">
               {logoUrl ? (
                 <Image
                   src={logoUrl}
                   alt="Tara Maa Solutions"
-                  width={36}
-                  height={36}
-                  className="h-9 w-9 shrink-0 rounded-xl object-contain ring-2 ring-accent/20 group-hover:ring-accent/40 transition-all duration-300"
+                  width={44}
+                  height={44}
+                  className="h-11 w-11 shrink-0 rounded-xl object-contain ring-2 ring-accent/20 group-hover:ring-accent/40 transition-all duration-300"
                 />
               ) : (
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-white text-[11px] font-extrabold tracking-tight shadow-glow-sm ring-2 ring-accent/20 group-hover:shadow-glow group-hover:ring-accent/40 transition-all duration-300">
@@ -53,30 +54,19 @@ export function SiteHeader({
             </Link>
             <div className="min-w-0">
               <Link href="/" className="group block">
-                <span className="text-sm font-bold tracking-wide leading-tight">
+                <span className="block text-base font-extrabold leading-tight min-[400px]:whitespace-nowrap">
                   <span className="text-text">Tara Maa </span>
                   <span className="text-accent">Solutions</span>
                 </span>
               </Link>
-              <div className="mt-0.5 flex flex-col gap-px">
-                <a
-                  href={`mailto:${displayEmail}`}
-                  className="block max-w-[150px] truncate text-[10px] leading-tight text-muted hover:text-accent transition-colors xs:max-w-[200px] sm:max-w-none"
-                >
-                  {displayEmail}
-                </a>
-                <a
-                  href={telHref}
-                  className="block text-[10px] leading-tight text-muted hover:text-accent transition-colors"
-                >
-                  {displayPhone}
-                </a>
-              </div>
+              <p className="mt-0.5 hidden text-[0.6875rem] font-medium leading-tight text-muted xl:block">
+                Complete post printing &amp; finishing solutions
+              </p>
             </div>
           </div>
 
           {/* Desktop nav */}
-          <nav className="hidden items-center gap-1 md:flex">
+          <nav className="hidden items-center gap-1 lg:flex">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
@@ -99,13 +89,13 @@ export function SiteHeader({
 
           {/* Right side */}
           <div className="flex items-center gap-3">
-            <div className="hidden md:block">
+            <div className="hidden lg:block">
               <TranslateWidget />
             </div>
             <ThemeToggle />
             <Link
               href="/quote"
-              className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-glow-sm hover:shadow-glow hover:bg-amber-700 transition-all duration-200"
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-glow-sm hover:shadow-glow hover:bg-amber-700 transition-all duration-200"
             >
               Get a Quote
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="opacity-80">
@@ -116,7 +106,7 @@ export function SiteHeader({
             <button
               type="button"
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="flex md:hidden h-9 w-9 items-center justify-center rounded-lg border border-border"
+              className="flex lg:hidden h-9 w-9 items-center justify-center rounded-lg border border-border"
               aria-label="Toggle menu"
             >
               {mobileOpen ? (
@@ -134,7 +124,7 @@ export function SiteHeader({
 
         {/* Mobile nav drawer */}
         {mobileOpen && (
-          <div className="border-t border-border/50 bg-surface/95 backdrop-blur-xl px-6 py-4 md:hidden">
+          <div className="border-t border-border/50 bg-surface/95 backdrop-blur-xl px-6 py-4 lg:hidden">
             <nav className="flex flex-col gap-1">
               {navLinks.map((link) => (
                 <Link
@@ -180,6 +170,10 @@ export function SiteHeader({
                   {displayPhone}
                 </a>
               </div>
+              <SocialLinks
+                className="mt-3 gap-2"
+                linkClassName="h-11 w-11 border border-border text-text hover:border-accent hover:text-accent"
+              />
             </nav>
           </div>
         )}
