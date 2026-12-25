@@ -38,7 +38,7 @@ export const DELHI_OFFICE = {
   street: "Plot 81, Block P, Opp. Hindi Park, Ansari Road, Daryaganj",
   city: "New Delhi",
   pinCode: "110002",
-  phone: "+91 98110 38586",
+  phone: "+91 75950 56476",
   mapUrl: "https://maps.app.goo.gl/Uu77p3DhfNVHenjv7",
   latitude: 28.6440428,
   longitude: 77.242243,

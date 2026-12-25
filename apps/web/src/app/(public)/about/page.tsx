@@ -190,7 +190,7 @@ export default function AboutPage() {
                 label: "Branch Office",
                 address: DELHI_ADDRESS,
                 mapUrl: DELHI_OFFICE.mapUrl,
-                phones: ["+91 98110 38586", "+91 75950 56476"],
+                phones: [DELHI_OFFICE.phone],
               },
               {
                 city: "Bengaluru",
