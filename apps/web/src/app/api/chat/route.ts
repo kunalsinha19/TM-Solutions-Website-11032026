@@ -168,6 +168,23 @@ function sseText(data: string): string {
   return `data: ${data}\n\n`;
 }
 
+// Diagnostic GET — returns key status and a live Groq ping. Remove once chatbot is confirmed working.
+export async function GET() {
+  if (!GROQ_KEY) return Response.json({ ok: false, reason: "GROQ_API_KEY not set" });
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${GROQ_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "llama-3.3-70b-versatile", messages: [{ role: "user", content: "hi" }], max_tokens: 5 }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const data = await res.json();
+    return Response.json({ ok: res.ok, status: res.status, data });
+  } catch (e) {
+    return Response.json({ ok: false, error: String(e) });
+  }
+}
+
 export async function POST(req: NextRequest) {
   const enc = new TextEncoder();
   const sse = (data: string) => enc.encode(sseText(data));
