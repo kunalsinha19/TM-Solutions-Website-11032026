@@ -7,7 +7,7 @@ import { SiteHeader } from "../components/layout/site-header";
 import { ScrollToTop } from "../components/layout/scroll-to-top";
 import { apiClient } from "../lib/api-client";
 import { TopBar } from "../components/layout/top-bar";
-import { SITE_URL, SOCIAL_LINKS } from "../lib/site-config";
+import { DELHI_OFFICE, SITE_URL, SOCIAL_LINKS } from "../lib/site-config";
 import { JsonLd } from "../components/seo/json-ld";
 import VisitorTracker from "../components/analytics/VisitorTracker";
 import AvatarAssistant from "../components/chat/AvatarAssistant";
@@ -125,6 +125,21 @@ export default async function RootLayout({
       addressLocality: "Kolkata",
       addressRegion: "West Bengal",
       addressCountry: "IN",
+    },
+    location: {
+      "@type": "Place",
+      name: "Tara Maa Solutions, Daryaganj office",
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: DELHI_OFFICE.street,
+        addressLocality: DELHI_OFFICE.city,
+        addressRegion: "Delhi",
+        postalCode: DELHI_OFFICE.pinCode,
+        addressCountry: "IN",
+      },
+      telephone: DELHI_OFFICE.phone,
+      hasMap: DELHI_OFFICE.mapUrl,
+      geo: { "@type": "GeoCoordinates", latitude: DELHI_OFFICE.latitude, longitude: DELHI_OFFICE.longitude },
     },
     description: "Tara Maa Solutions — भारत के भरोसेमंद B2B औद्योगिक उपकरण सप्लायर। Lamination machines, paper cutters, binding, die-cutting, hot foil stamping. Pan-India delivery.",
     knowsLanguage: ["en", "hi"],

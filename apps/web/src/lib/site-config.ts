@@ -33,6 +33,19 @@ export const SITE_CONFIG = {
     "+91 75950 56476",
 } as const;
 
+/** New Delhi office. Position and PIN code are from the TMS Google Maps listing. */
+export const DELHI_OFFICE = {
+  street: "Plot 81, Block P, Opp. Hindi Park, Ansari Road, Daryaganj",
+  city: "New Delhi",
+  pinCode: "110002",
+  phone: "+91 98110 38586",
+  mapUrl: "https://maps.app.goo.gl/Uu77p3DhfNVHenjv7",
+  latitude: 28.6440428,
+  longitude: 77.242243,
+} as const;
+
+export const DELHI_ADDRESS = `${DELHI_OFFICE.street}, ${DELHI_OFFICE.city} ${DELHI_OFFICE.pinCode}`;
+
 export type SocialName = "YouTube" | "Instagram" | "Facebook";
 
 const ALL_SOCIAL_LINKS: Array<{ name: SocialName; url: string }> = [

@@ -1,3 +1,4 @@
+import { DELHI_ADDRESS, DELHI_OFFICE } from "../../../lib/site-config";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Reveal } from "../../../components/motion/reveal";
@@ -187,7 +188,8 @@ export default function AboutPage() {
               {
                 city: "New Delhi",
                 label: "Branch Office",
-                address: "Plot 81, Block P, Opp. Hindi Park, Ansari Road, Daryaganj, New Delhi",
+                address: DELHI_ADDRESS,
+                mapUrl: DELHI_OFFICE.mapUrl,
                 phones: ["+91 98110 38586", "+91 75950 56476"],
               },
               {
@@ -218,6 +220,11 @@ export default function AboutPage() {
                     </span>
                   </div>
                   <p className="text-sm leading-relaxed text-muted">{office.address}</p>
+                  {office.mapUrl && (
+                    <a href={office.mapUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-accent hover:underline">
+                      Get directions
+                    </a>
+                  )}
                   <div className="flex flex-col gap-1 mt-auto pt-2 border-t border-border/40">
                     {office.phones.map(ph => (
                       <a key={ph} href={`tel:${ph.replace(/\s/g, "")}`} className="text-xs font-medium text-accent hover:underline">

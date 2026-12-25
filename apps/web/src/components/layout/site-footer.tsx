@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DELHI_ADDRESS, DELHI_OFFICE } from "../../lib/site-config";
 import { SocialLinks } from "./social-links";
 
 const footerLinks = {
@@ -86,8 +87,35 @@ export function SiteFooter() {
           ))}
         </div>
 
+        {/* Daryaganj office */}
+        <section
+          aria-labelledby="delhi-office"
+          className="mt-12 flex flex-col gap-5 rounded-2xl bg-[#0f1f3d] px-6 py-6 text-white sm:flex-row sm:items-center sm:justify-between sm:px-8"
+        >
+          <div>
+            <h2 id="delhi-office" className="text-lg font-bold">Visit our Daryaganj office</h2>
+            <address className="mt-1.5 max-w-[52ch] text-sm not-italic leading-relaxed text-slate-300">
+              {DELHI_ADDRESS}
+            </address>
+            <a
+              href={`tel:${DELHI_OFFICE.phone.replace(/\s/g, "")}`}
+              className="mt-1 inline-flex min-h-10 items-center text-sm font-semibold tabular-nums transition-colors hover:text-[#f5c451]"
+            >
+              {DELHI_OFFICE.phone}
+            </a>
+          </div>
+          <a
+            href={DELHI_OFFICE.mapUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-12 shrink-0 items-center self-start rounded-full bg-[#f5c451] px-6 text-[0.9375rem] font-bold text-[#0f1f3d] transition-[transform,background-color] duration-150 ease-out hover:bg-[#ffd676] active:scale-[0.97] sm:self-auto"
+          >
+            Get directions
+          </a>
+        </section>
+
         {/* Additional contact numbers */}
-        <div className="mt-10 rounded-xl border border-border/60 bg-surface/50 px-6 py-5">
+        <div className="mt-6 rounded-xl border border-border/60 bg-surface/50 px-6 py-5">
           <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-text">
             <svg width="13" height="13" viewBox="0 0 14 14" fill="none" className="text-accent shrink-0">
               <path d="M2 2h3l1.5 3.5-1.8 1.1c.9 1.8 2.2 3.1 4 4l1.1-1.8L13 10v3a1 1 0 01-1 1C5.4 13.3 1 8.3 1 3a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/>

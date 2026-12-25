@@ -1,5 +1,5 @@
 import { SocialLinks } from "./social-links";
-import { SITE_CONFIG } from "../../lib/site-config";
+import { DELHI_OFFICE, SITE_CONFIG } from "../../lib/site-config";
 
 /** Navy strip above the header: contact details and social accounts. Scrolls away with the page. */
 export function TopBar({ email, phone }: { email?: string | null; phone?: string | null }) {
@@ -16,6 +16,19 @@ export function TopBar({ email, phone }: { email?: string | null; phone?: string
           </a>
           <a href={`mailto:${displayEmail}`} className={`${link} max-sm:hidden`}>
             {displayEmail}
+          </a>
+          <a
+            href={DELHI_OFFICE.mapUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Daryaganj office, New Delhi: open in Google Maps"
+            className={`${link} gap-1.5 whitespace-nowrap max-lg:hidden`}
+          >
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M7 1C4.79 1 3 2.79 3 5c0 3.5 4 8 4 8s4-4.5 4-8c0-2.21-1.79-4-4-4z" stroke="currentColor" strokeWidth="1.3" />
+              <circle cx="7" cy="5" r="1.5" stroke="currentColor" strokeWidth="1.3" />
+            </svg>
+            Daryaganj, New Delhi
           </a>
         </div>
         <div className="flex items-center gap-2">
