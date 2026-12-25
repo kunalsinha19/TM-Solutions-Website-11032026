@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import Script from "next/script";
 import "./globals.css";
 import { SiteFooter } from "../components/layout/site-footer";
 import { SiteHeader } from "../components/layout/site-header";
 import { ScrollToTop } from "../components/layout/scroll-to-top";
 import { apiClient } from "../lib/api-client";
+import { SITE_URL } from "../lib/site-config";
+import { JsonLd } from "../components/seo/json-ld";
 import VisitorTracker from "../components/analytics/VisitorTracker";
 import AvatarAssistant from "../components/chat/AvatarAssistant";
 import { AppToaster } from "../components/ui/app-toaster";
@@ -19,7 +20,7 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://tmsolutionsindia.com"),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "TM Solutions India — Print Finishing & Packaging Machines | Lamination, Binding, Die-Cutting",
     template: "%s | TM Solutions India",
@@ -68,18 +69,10 @@ export const metadata: Metadata = {
   openGraph: {
     siteName: "TM Solutions India",
     type: "website",
-    url: "https://tmsolutionsindia.com",
+    url: "./",
     title: "TM Solutions India — Print Finishing & Packaging Machines",
     description:
       "India's trusted supplier of lamination machines, perfect binding, die-cutting, hot foil stamping, paper cutters & packaging equipment. Pan-India delivery.",
-    images: [
-      {
-        url: "/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "TM Solutions India — Print Finishing & Packaging Machines",
-      },
-    ],
   },
   twitter: {
     card: "summary_large_image",
@@ -98,7 +91,8 @@ export const metadata: Metadata = {
     },
   },
   alternates: {
-    canonical: "https://tmsolutionsindia.com",
+    // Resolved against each page's own path
+    canonical: "./",
   },
 };
 
@@ -110,21 +104,17 @@ export default async function RootLayout({
 }: Readonly<{ children: ReactNode }>) {
   const { logoUrl, contactEmail, contactPhone } = await apiClient.getSiteHeaderData();
 
-  const logoAbsoluteUrl = logoUrl
-    ? (logoUrl.startsWith("http") ? logoUrl : `https://tmsolutionsindia.com${logoUrl}`)
-    : "https://tmsolutionsindia.com/logo.png";
+  const logoAbsoluteUrl = new URL(logoUrl ?? "/apple-icon", SITE_URL).href;
 
   const localBusinessJsonLd = {
     "@context": "https://schema.org",
     "@type": ["LocalBusiness", "Organization"],
     name: "Tara Maa Solutions",
     alternateName: "TM Solutions India",
-    url: "https://tmsolutionsindia.com",
+    url: SITE_URL,
     logo: {
       "@type": "ImageObject",
       url: logoAbsoluteUrl,
-      width: 200,
-      height: 60,
     },
     image: logoAbsoluteUrl,
     telephone: contactPhone ?? "+91-75950 56476",
@@ -169,11 +159,7 @@ export default async function RootLayout({
         <link rel="shortcut icon" href="/icon" />
       </head>
       <body>
-        <Script
-          id="local-business-jsonld"
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }}
-        />
+        <JsonLd data={localBusinessJsonLd} />
         <VisitorTracker />
         <ScrollToTop />
         <SiteHeader logoUrl={logoUrl} contactEmail={contactEmail} contactPhone={contactPhone} />

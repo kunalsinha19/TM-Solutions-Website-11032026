@@ -214,7 +214,13 @@ async function getSiteHeaderData(): Promise<{
     const w = raw as Record<string, unknown>;
     const s = (w.settings && typeof w.settings === "object" ? w.settings : w) as Record<string, unknown>;
     const url = (s.logoUrl ?? s.logo ?? "") as string;
-    const logoUrl = url && (url.startsWith("http") || url.startsWith("data:")) ? url : null;
+    let logoUrl = url && (url.startsWith("http") || url.startsWith("data:")) ? url : null;
+    // Uploaded logos are huge data URIs: link to /site-logo instead of inlining them.
+    // The version changes when settings are saved, so a new logo is not hidden by caches.
+    if (logoUrl && /^data:image\/(png|jpeg|webp|gif);base64,/.test(logoUrl)) {
+      const savedAt = Date.parse(String(s.updatedAt ?? ""));
+      logoUrl = `/site-logo?v=${(savedAt || logoUrl.length).toString(36)}`;
+    }
     const ci = (s.contactInfo && typeof s.contactInfo === "object" ? s.contactInfo : {}) as Record<string, unknown>;
     const contactEmail = (ci.email as string) || null;
     const contactPhone = (ci.phone as string) || null;

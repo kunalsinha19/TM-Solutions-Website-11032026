@@ -2,11 +2,22 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { apiClient } from "../../../lib/api-client";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: "Blog — Print Finishing & Packaging Machine Guides India",
   description: "Expert guides on lamination machines, perfect binding, die-cutting, paper cutters, folding machines & more. India-specific buying advice from TM Solutions.",
   keywords: ["print finishing blog", "lamination machine guide India", "binding machine India", "paper cutter guide", "packaging machine tips"],
 };
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string; tag?: string }>;
+}): Promise<Metadata> {
+  const { page = "", tag } = await searchParams;
+  const n = parseInt(page) || 1;
+  // Later pages list different articles, so they are their own canonical
+  return n > 1 && !tag ? { ...baseMetadata, alternates: { canonical: `/blog?page=${n}` } } : baseMetadata;
+}
 
 export const revalidate = 60;
 

@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
-import Script from "next/script";
+import { JsonLd } from "../../../../components/seo/json-ld";
+import { SITE_URL } from "../../../../lib/site-config";
 import { apiClient } from "../../../../lib/api-client";
 
 export async function generateMetadata({
@@ -19,7 +20,8 @@ export async function generateMetadata({
         title: post.seoTitle || post.title,
         description: post.seoDescription || post.excerpt,
         type: "article",
-        ...(post.coverImage ? { images: [post.coverImage] } : {}),
+        url: `/blog/${slug}`,
+        images: [post.coverImage || "/opengraph-image"],
       },
     };
   } catch {
@@ -51,18 +53,14 @@ export default async function BlogDetailPage({
     publisher: {
       "@type": "Organization",
       name: "TM Solutions",
-      logo: { "@type": "ImageObject", url: "https://tmsolutionsindia.com/logo.png" },
+      logo: { "@type": "ImageObject", url: `${SITE_URL}/apple-icon` },
     },
-    mainEntityOfPage: { "@type": "WebPage", "@id": `https://tmsolutionsindia.com/blog/${post.slug}` },
+    mainEntityOfPage: { "@type": "WebPage", "@id": `${SITE_URL}/blog/${post.slug}` },
   };
 
   return (
     <>
-      <Script
-        id="article-jsonld"
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
-      />
+      <JsonLd data={articleJsonLd} />
       <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
         {/* Breadcrumb */}
         <nav className="mb-8 flex items-center gap-2 text-sm text-muted">

@@ -11,11 +11,31 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Products",
-  description:
-    "Browse TM Solutions' full product catalog — office accessories, sublimation printing, automation, and more.",
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string | string[] }>;
+}): Promise<Metadata> {
+  const { category } = await searchParams;
+  // Only real categories get their own canonical; any other value falls back to /products
+  const match =
+    typeof category === "string" && category
+      ? (await apiClient.getCategories()).find((c) => c.name.toLowerCase() === category.toLowerCase())
+      : undefined;
+
+  if (match) {
+    return {
+      title: match.name,
+      description: match.description || `Browse ${match.name} products from Tara Maa Solutions and request a quote.`,
+      alternates: { canonical: `/products?category=${encodeURIComponent(match.name)}` },
+    };
+  }
+  return {
+    title: "Products",
+    description:
+      "Browse post-press and print finishing machines from Tara Maa Solutions: paper cutters, glue binders, laminators, creasing, folding and more.",
+  };
+}
 
 // Async inner component — streamed in behind a Suspense boundary so the
 // page shell (hero, CTA) renders instantly while data is fetched.

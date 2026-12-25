@@ -11,7 +11,6 @@ import { FloatingOrb } from "../../components/motion/floating-orb";
 import { HeroStage } from "../../components/home/hero-stage";
 import { getCategoryPhoto, isInCategory } from "../../lib/category-media";
 import Image from "next/image";
-import { TestimonialCard } from "../../components/ui/testimonial-card";
 
 // ── Fallback data used when backend is unreachable ────────────────────────────
 
@@ -65,30 +64,6 @@ const FALLBACK_CATEGORIES: BackendCategory[] = [
   { _id: "2", name: "Electrical Items", slug: "electrical-items", description: "Electrical components, panels, and systems sourced from trusted manufacturers." },
   { _id: "3", name: "Automation Products", slug: "automation-products", description: "Smart automation tools and systems to modernize your production workflows." },
   { _id: "4", name: "Custom Requirements", slug: "custom-requirements", description: "Can't find what you need? Describe your requirement and we'll source it for you." },
-];
-
-const TESTIMONIALS = [
-  {
-    quote: "Tara Maa Solutions made our procurement simple. We described our requirement and had a quote the same day. Excellent service.",
-    author: "Rajesh Sharma",
-    role: "Plant Manager",
-    company: "Industrial Corp India",
-    initials: "RS"
-  },
-  {
-    quote: "The lamination equipment we sourced through TMS has been running without issues for 2 years. Reliable supply and great after-sales support.",
-    author: "Priya Mehta",
-    role: "Procurement Head",
-    company: "PrintTech Solutions",
-    initials: "PM"
-  },
-  {
-    quote: "Best platform for industrial sourcing. Clear product details, fast replies, and transparent pricing every time.",
-    author: "Arun Nair",
-    role: "Operations Director",
-    company: "AutoMfg Ltd",
-    initials: "AN"
-  }
 ];
 
 const HOW_IT_WORKS = [
@@ -418,25 +393,6 @@ export default async function HomePage() {
                 </Reveal>
               );
             })}
-          </div>
-        </div>
-      </section>
-
-      {/* ── TESTIMONIALS ────────────────────────────────────────────────────── */}
-      <section className="bg-panel px-4 py-20 sm:px-6">
-        <div className="mx-auto max-w-7xl">
-          <Reveal className="mb-12 text-center">
-            <h2 className="text-3xl font-bold lg:text-[2.625rem] lg:leading-[1.1]">
-              What Our Buyers Say
-            </h2>
-          </Reveal>
-
-          <div className="grid gap-5 md:grid-cols-3">
-            {TESTIMONIALS.map((t, i) => (
-              <Reveal key={t.author} delay={i * 0.1}>
-                <TestimonialCard {...t} />
-              </Reveal>
-            ))}
           </div>
         </div>
       </section>

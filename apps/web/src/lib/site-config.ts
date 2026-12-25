@@ -9,6 +9,9 @@
  *   Railway → web service → Variables → NEXT_PUBLIC_YOUTUBE_CHANNEL_URL
  */
 
+/** Public address. The bare domain 404s on every path except "/", so use www. */
+export const SITE_URL = "https://www.tmsolutionsindia.com";
+
 export const SITE_CONFIG = {
   /** Official YouTube channel URL shown in the Shorts page, footer, and empty states. */
   youtubeChannelUrl:
