@@ -10,10 +10,11 @@ const nextConfig: NextConfig = {
       { protocol: "http", hostname: "**" },
     ],
   },
-  // NOTE: www → non-www redirect is temporarily disabled to avoid a redirect loop
-  // caused by old locked EC2 A records on GoDaddy that redirect root → www.
-  // Re-enable this once the old A records are removed from GoDaddy DNS and
-  // a new A record @ → 69.46.46.13 (Railway) is added.
+  // NOTE: www → non-www redirect temporarily disabled to break redirect loop.
+  // Old locked EC2 A records on GoDaddy redirect root → www; if Next.js then
+  // redirects www → root, an infinite loop results (ERR_TOO_MANY_REDIRECTS).
+  // Re-enable once GoDaddy DNS is fixed: delete @ → 15.197.225.128 / 3.33.251.168
+  // and add @ → 69.46.46.13 (Railway IP).
   // async redirects() {
   //   return [
   //     {
