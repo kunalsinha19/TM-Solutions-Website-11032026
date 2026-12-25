@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { SiteFooter } from "../components/layout/site-footer";
@@ -8,6 +9,14 @@ import { ScrollToTop } from "../components/layout/scroll-to-top";
 import { apiClient } from "../lib/api-client";
 import VisitorTracker from "../components/analytics/VisitorTracker";
 import AvatarAssistant from "../components/chat/AvatarAssistant";
+import { AppToaster } from "../components/ui/app-toaster";
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin", "latin-ext"],
+  weight: "variable",
+  display: "swap",
+  variable: "--font-jakarta",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://tmsolutionsindia.com"),
@@ -150,7 +159,7 @@ export default async function RootLayout({
   };
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={jakarta.variable} suppressHydrationWarning>
       <head>
         {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
@@ -171,6 +180,7 @@ export default async function RootLayout({
         <main className="relative z-10">{children}</main>
         <SiteFooter />
         <AvatarAssistant />
+        <AppToaster />
       </body>
     </html>
   );

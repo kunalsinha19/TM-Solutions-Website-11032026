@@ -1,6 +1,10 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { toast } from "sonner";
+import { Drawer } from "vaul";
+import { useMediaQuery } from "../../hooks/use-media-query";
 
 // Minimal Web Speech API types — named distinctly to avoid TS DOM lib conflicts
 interface SRInstance {
@@ -328,11 +332,6 @@ const STYLES = `
     0%,100% { transform:scale(1); }
     50%      { transform:scale(1.012); }
   }
-  @keyframes taraButtonPulse {
-    0%   { box-shadow: 0 0 0 0 rgba(217,119,6,0.6), 0 4px 24px rgba(0,0,0,0.4); }
-    70%  { box-shadow: 0 0 0 10px rgba(217,119,6,0), 0 4px 24px rgba(0,0,0,0.4); }
-    100% { box-shadow: 0 0 0 0 rgba(217,119,6,0), 0 4px 24px rgba(0,0,0,0.4); }
-  }
   .tara-listen-ring   { animation: taraListenRing  1.2s ease-in-out infinite; }
   .tara-listen-ring-2 { animation: taraListenRing2 1.2s ease-in-out 0.2s infinite; }
   .tara-speak-ring    { animation: taraSpeakRing   0.4s ease-in-out infinite alternate; }
@@ -340,7 +339,7 @@ const STYLES = `
   .tara-dot-2 { animation: taraDot 1s ease-in-out 0.18s infinite; }
   .tara-dot-3 { animation: taraDot 1s ease-in-out 0.36s infinite; }
   .tara-idle  { animation: taraBreath 4s ease-in-out infinite; }
-  .tara-btn-pulse { animation: taraButtonPulse 2s ease-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .tara-idle { animation: none; } }
 `;
 
 // ── Unique session ID ──────────────────────────────────────────────────────────
@@ -368,6 +367,8 @@ export default function AvatarAssistant() {
   const [speakingLang, setSpeakingLang] = useState("");
   const [otherInputActive, setOtherInputActive] = useState(false);
   const [otherInputText, setOtherInputText] = useState("");
+
+  const isPhone = useMediaQuery("(max-width: 639px)");
 
   const synthRef    = useRef<SpeechSynthesis | null>(null);
   const voicesRef   = useRef<SpeechSynthesisVoice[]>([]);
@@ -426,7 +427,7 @@ export default function AvatarAssistant() {
   // ── Auto-scroll ───────────────────────────────────────────────────────────
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages]);
+  }, [messages, isOpen]);
 
   // ── Mouth animation + Chrome TTS keepalive ───────────────────────────────
   useEffect(() => {
@@ -648,6 +649,7 @@ export default function AvatarAssistant() {
     setAvatarState("thinking");
 
     let fullText = "";
+    let replyStarted = false;
 
     try {
       const history = messages.slice(-10);
@@ -660,14 +662,18 @@ export default function AvatarAssistant() {
 
       const botPlaceholder: Message = { role: "bot", text: "", ts: Date.now() };
       setMessages(prev => [...prev, botPlaceholder]);
+      replyStarted = true;
 
       const reader = res.body.getReader();
       const dec = new TextDecoder();
+      let pending = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        for (const line of dec.decode(value).split("\n")) {
+        const lines = (pending + dec.decode(value, { stream: true })).split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines) {
           if (!line.startsWith("data: ")) continue;
           const raw = line.slice(6).trim();
           if (raw === "[DONE]") break;
@@ -709,7 +715,7 @@ export default function AvatarAssistant() {
             return next;
           });
           const finalMsgs = [...messages, userMsg, { role: "bot" as const, text: clean, ts: botPlaceholder.ts }];
-          await fetch("/api/quotes", {
+          const quoteRes = await fetch("/api/quotes", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -719,9 +725,20 @@ export default function AvatarAssistant() {
               chatTranscript: finalMsgs.slice(-20).map(m => ({ role: m.role, text: m.text.slice(0, 500) })),
             }),
           });
+          if (!quoteRes.ok) throw new Error(`Quote rejected: ${quoteRes.status}`);
           setQuoteSubmitted(true);
           saveSession(finalMsgs, true);
-        } catch { /* silent */ }
+          toast.success("Quote request sent", { description: "We'll reply within 24 business hours." });
+        } catch {
+          toast.error("Your quote request wasn't sent", {
+            description: "Send it on WhatsApp and we'll pick it up there.",
+            duration: 15000,
+            action: {
+              label: "WhatsApp",
+              onClick: () => window.open(`https://wa.me/917595056476?text=${encodeURIComponent("Hi! I tried to send a quote request on your website but it did not go through. Please assist me.")}`, "_blank", "noopener"),
+            },
+          });
+        }
       } else {
         const { clean: cleanText, options: msgOptions } = extractOptions(fullText);
         setMessages(prev => {
@@ -735,11 +752,9 @@ export default function AvatarAssistant() {
 
       if (!isOpen) setUnread(n => n + 1);
     } catch {
-      setMessages(prev => {
-        const next = [...prev];
-        next[next.length - 1] = { role: "bot", text: "Sorry, I had trouble connecting. Please try again or call us directly.", ts: Date.now() };
-        return next;
-      });
+      const errorMsg: Message = { role: "bot", text: "Sorry, I had trouble connecting. Please try again or call us directly.", ts: Date.now() };
+      // Replace the half-finished reply if there is one, never the customer's own message
+      setMessages(prev => [...(replyStarted ? prev.slice(0, -1) : prev), errorMsg]);
       setAvatarState("idle");
     }
   }, [messages, hasTTS, voiceOn, extractSentences, speakNext, isOpen, quoteSubmitted, saveSession]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -772,7 +787,7 @@ export default function AvatarAssistant() {
   }, [messages, quoteSubmitted, saveSession]);
 
   const stateLabel = { idle: "Type or tap mic", listening: "Listening…", thinking: "Thinking…", speaking: "Tap mic or type to interrupt" }[avatarState];
-  const stateColor = { idle: "text-muted", listening: "text-blue-400", thinking: "text-amber-400", speaking: "text-green-400" }[avatarState];
+  const showPortrait = messages.length <= 1;
 
   const LANG_LABELS: Record<string, string> = {
     "hi-IN": "Hindi", "mr-IN": "Marathi", "ta-IN": "Tamil", "te-IN": "Telugu",
@@ -781,6 +796,307 @@ export default function AvatarAssistant() {
   };
 
   const lastBotIdx = messages.reduce((acc, m, i) => m.role === "bot" ? i : acc, -1);
+
+  const panel = (
+    <>
+      {/* Header */}
+      <div
+        className="relative flex items-center gap-3 px-4 pb-3 pt-5 shrink-0 sm:pt-3"
+        style={{ background: "linear-gradient(135deg,#B45309,#7C2D12)" }}
+      >
+        {isPhone && <span aria-hidden="true" className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/50" />}
+        <div className="h-10 w-10 rounded-full overflow-hidden shrink-0 bg-[#FFFBF0] ring-2 ring-white/40">
+          <TaraFace state={avatarState} mouthOpen={mouthOpen} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-base font-bold leading-tight text-white">Tara</div>
+          <div className="truncate text-[0.8125rem] text-white/85" aria-live="polite">
+            {avatarState === "idle" ? "AI sales advisor" : stateLabel}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {hasTTS && (
+            <button
+              onClick={() => { setVoiceOn(v => !v); synthRef.current?.cancel(); }}
+              title={voiceOn ? "Mute Tara" : "Unmute Tara"}
+              aria-label={voiceOn ? "Mute Tara" : "Unmute Tara"}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 transition-[transform,background-color] duration-150 hover:bg-white/25 active:scale-95"
+            >
+              {voiceOn ? (
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" />
+                </svg>
+              ) : (
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <line x1="23" y1="9" x2="17" y2="15" /><line x1="17" y1="9" x2="23" y2="15" />
+                </svg>
+              )}
+            </button>
+          )}
+          <button
+            onClick={close}
+            aria-label="Close"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 transition-[transform,background-color] duration-150 hover:bg-white/25 active:scale-95 text-white text-sm font-bold"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Portrait greets the visitor, then makes room for the conversation */}
+      {showPortrait && <div
+        className="shrink-0 flex flex-col items-center gap-2 pt-4 pb-3"
+        style={{ background: "#FEF3C7" }}
+      >
+        {/* Circular frame — white bg + amber ring clips SVG and stands out on dark */}
+        <div
+          className={`relative h-[7.5rem] w-[7.5rem] rounded-full overflow-hidden ${avatarState === "idle" ? "tara-idle" : ""}`}
+          style={{
+            background: "#FFFBF0",
+            border: "3px solid #D97706",
+            boxShadow: avatarState === "listening"
+              ? "0 0 0 6px rgba(59,130,246,0.3), 0 4px 20px rgba(0,0,0,0.18)"
+              : avatarState === "speaking"
+              ? "0 0 0 6px rgba(217,119,6,0.35), 0 4px 20px rgba(0,0,0,0.18)"
+              : "0 4px 20px rgba(0,0,0,0.18)",
+          }}
+        >
+          <TaraFace state={avatarState} mouthOpen={mouthOpen} />
+        </div>
+
+        <div className="flex flex-col items-center gap-1">
+          {avatarState === "listening" && <Waveform active color="#3B82F6" />}
+          {avatarState === "speaking"  && <Waveform active color="#D97706" />}
+          {(avatarState === "idle" || avatarState === "thinking") && (
+            <div className="h-6 flex items-center">
+              {avatarState === "thinking" && (
+                <span className="flex gap-1">
+                  {[0, 1, 2].map(i => (
+                    <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce bg-amber-600"
+                      style={{ animationDelay: `${i * 150}ms` }} />
+                  ))}
+                </span>
+              )}
+            </div>
+          )}
+          <span className="text-xs font-semibold text-amber-800">{stateLabel}</span>
+          {speakingLang && LANG_LABELS[speakingLang] && (
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-medium">
+              Speaking in {LANG_LABELS[speakingLang]}
+            </span>
+          )}
+        </div>
+      </div>}
+
+      {/* Transcript */}
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 flex flex-col gap-3"
+        style={{ background: "var(--color-panel)" }}
+      >
+        {messages.length === 0 && (
+          <div className="text-center text-xs text-muted pt-4">Start talking to Tara…</div>
+        )}
+        {messages.map((m, i) => {
+          const displayText = extractOptions(m.text).clean;
+          return (
+            <React.Fragment key={i}>
+              <div className={`flex ${m.role === "user" ? "justify-end" : "justify-start"} gap-2`}>
+                {m.role === "bot" && (
+                  <div className="h-6 w-6 rounded-full overflow-hidden shrink-0 mt-0.5 bg-white ring-1 ring-amber-300">
+                    <TaraFace state="idle" mouthOpen={false} />
+                  </div>
+                )}
+                <div
+                  className="max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-[0.9375rem] leading-relaxed"
+                  style={m.role === "user"
+                    ? { background: "linear-gradient(135deg,#B45309,#7C2D12)", color: "#fff", borderBottomRightRadius: "4px" }
+                    : { background: "var(--color-surface)", color: "var(--color-text)", border: "1px solid var(--color-border)", borderBottomLeftRadius: "4px" }
+                  }
+                >
+                  {displayText || <span className="opacity-40 animate-pulse">●●●</span>}
+                </div>
+              </div>
+              {m.role === "bot" && m.options && !m.optionsUsed && i === lastBotIdx && avatarState !== "thinking" && (
+                <div className="pl-8 flex flex-wrap gap-1.5">
+                  {m.options.map((opt) =>
+                    opt === "Other" ? (
+                      otherInputActive ? (
+                        <div key="other-input" className="flex gap-1 w-full">
+                          <input
+                            autoFocus
+                            value={otherInputText}
+                            onChange={e => setOtherInputText(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === "Enter" && otherInputText.trim()) {
+                                setOtherInputActive(false);
+                                setMessages(prev => prev.map((msg, idx) => idx === i ? { ...msg, optionsUsed: true } : msg));
+                                sendMessage(otherInputText.trim());
+                                setOtherInputText("");
+                              }
+                              if (e.key === "Escape") { setOtherInputActive(false); setOtherInputText(""); }
+                            }}
+                            placeholder="Type your answer…"
+                            className="flex-1 rounded-xl px-3 py-1.5 text-sm outline-none"
+                            style={{ background: "var(--color-panel)", border: "1px solid var(--color-border)", color: "var(--color-text)" }}
+                          />
+                          <button
+                            onClick={() => {
+                              if (otherInputText.trim()) {
+                                setOtherInputActive(false);
+                                setMessages(prev => prev.map((msg, idx) => idx === i ? { ...msg, optionsUsed: true } : msg));
+                                sendMessage(otherInputText.trim());
+                                setOtherInputText("");
+                              }
+                            }}
+                            disabled={!otherInputText.trim()}
+                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-white disabled:opacity-40"
+                            style={{ background: "linear-gradient(135deg,#B45309,#7C2D12)" }}
+                          >Send</button>
+                        </div>
+                      ) : (
+                        <button
+                          key="other"
+                          onClick={() => setOtherInputActive(true)}
+                          className="min-h-10 rounded-full px-4 text-sm font-semibold transition-transform duration-150 active:scale-[0.97]"
+                          style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)", color: "var(--color-muted)" }}
+                        >Other</button>
+                      )
+                    ) : (
+                      <button
+                        key={opt}
+                        onClick={() => {
+                          setOtherInputActive(false);
+                          setMessages(prev => prev.map((msg, idx) => idx === i ? { ...msg, optionsUsed: true } : msg));
+                          sendMessage(opt);
+                        }}
+                        className="min-h-10 rounded-full px-4 text-sm font-semibold transition-transform duration-150 active:scale-[0.97]"
+                        style={{ background: "color-mix(in srgb, var(--color-accent) 10%, transparent)", border: "1px solid color-mix(in srgb, var(--color-accent) 35%, transparent)", color: "var(--color-accent)" }}
+                      >{opt}</button>
+                    )
+                  )}
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
+
+        {/* WhatsApp CTA */}
+        {quoteSubmitted ? (
+          <div className="flex flex-col items-center gap-2 mt-2 px-3 py-3 rounded-2xl" style={{ background: "rgba(37,211,102,0.08)", border: "1px solid rgba(37,211,102,0.2)" }}>
+            <p className="text-xs text-center" style={{ color: "var(--color-muted)" }}>Quote sent! Want a faster response?</p>
+            <a
+              href={`https://wa.me/917595056476?text=${encodeURIComponent("Hi! I just submitted an enquiry on your website. Please assist me.")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold text-white hover:opacity-90 transition-opacity"
+              style={{ background: "#25D366" }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="white" aria-hidden><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+              Continue on WhatsApp
+            </a>
+          </div>
+        ) : (
+          <div className="flex justify-center mt-1 mb-1">
+            <a
+              href={`https://wa.me/917595056476?text=${encodeURIComponent("Hi! I want to enquire about your industrial products.")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-9 items-center gap-1.5 text-[0.8125rem] font-medium hover:opacity-80 transition-opacity"
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="#25D366" aria-hidden><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+              <span style={{ color: "color-mix(in srgb, #25D366 50%, var(--color-text))" }}>Prefer WhatsApp?</span>
+            </a>
+          </div>
+        )}
+      </div>
+
+      {/* Input bar */}
+      <div
+        className="shrink-0 flex items-center gap-2 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        style={{ borderTop: "1px solid var(--color-border)", background: "var(--color-surface)" }}
+      >
+        {hasSR && (
+          <button
+            onClick={() => {
+              if (avatarState === "listening") {
+                stopListening();
+              } else {
+                // Interrupt Tara mid-speech if needed, then listen
+                if (avatarState === "speaking") {
+                  synthRef.current?.cancel();
+                  speakGenRef.current++;
+                  speechQueue.current = [];
+                  isSpeaking.current = false;
+                  streamBuffer.current = "";
+                  setAvatarState("idle");
+                }
+                startListening();
+              }
+            }}
+            disabled={avatarState === "thinking"}
+            aria-label={avatarState === "listening" ? "Stop" : "Speak"}
+            className="h-11 w-11 shrink-0 flex items-center justify-center rounded-full transition-[transform,opacity] duration-150 active:scale-95 disabled:opacity-40"
+            style={avatarState === "listening"
+              ? { background: "#EF4444", border: "2px solid #EF4444" }
+              : { background: "rgba(217,119,6,0.12)", border: "1px solid var(--color-border)" }
+            }
+          >
+            {avatarState === "listening" ? (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="white" aria-hidden>
+                <rect x="6" y="6" width="12" height="12" rx="1" />
+              </svg>
+            ) : (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#D97706" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+              </svg>
+            )}
+          </button>
+        )}
+
+        <input
+          value={inputText}
+          onChange={e => setInputText(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(inputText); } }}
+          placeholder="Type or tap mic…"
+          aria-label="Message Tara"
+          className="h-11 min-w-0 flex-1 rounded-xl px-3.5 text-base outline-none focus-visible:ring-2 focus-visible:ring-accent/30 sm:text-sm"
+          style={{ background: "var(--color-panel)", border: "1px solid var(--color-border)", color: "var(--color-text)" }}
+        />
+
+        <button
+          onClick={() => sendMessage(inputText)}
+          disabled={!inputText.trim() || avatarState === "thinking"}
+          aria-label="Send"
+          className="h-11 w-11 shrink-0 flex items-center justify-center rounded-full transition-[transform,opacity] duration-150 active:scale-95 disabled:opacity-30"
+          style={{ background: inputText.trim() ? "linear-gradient(135deg,#B45309,#7C2D12)" : "var(--color-border)" }}
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+            stroke={inputText.trim() ? "white" : "var(--color-muted)"}
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M1 7h12M7 1l6 6-6 6" />
+          </svg>
+        </button>
+
+        <a
+          href={`https://wa.me/917595056476?text=${encodeURIComponent("Hi! I want to enquire about your industrial products.")}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Chat on WhatsApp"
+          title="Chat on WhatsApp"
+          className="h-11 w-11 shrink-0 flex items-center justify-center rounded-full transition-transform duration-150 active:scale-95"
+          style={{ background: "#25D366" }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="white" aria-hidden><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+        </a>
+      </div>
+    </>
+  );
 
   return (
     <>
@@ -801,11 +1117,11 @@ export default function AvatarAssistant() {
 
           {/* Avatar circle — white bg ensures visibility on any background */}
           <div
-            className="relative h-16 w-16 rounded-full overflow-hidden tara-btn-pulse group-hover:scale-110 transition-transform duration-300"
+            className="relative h-16 w-16 rounded-full overflow-hidden transition-transform duration-200 ease-out group-active:scale-95 [@media(hover:hover)]:group-hover:scale-105"
             style={{
               background: "#FFFFFF",
               border: "3px solid #D97706",
-              boxShadow: "0 0 0 0 rgba(217,119,6,0.6), 0 6px 28px rgba(0,0,0,0.45)",
+              boxShadow: "0 6px 20px rgba(12,17,29,0.22)",
             }}
           >
             <TaraFace state="idle" mouthOpen={false} />
@@ -815,7 +1131,7 @@ export default function AvatarAssistant() {
           <span
             className="rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white shadow-lg"
             style={{
-              background: "linear-gradient(135deg,#D97706,#92400E)",
+              background: "linear-gradient(135deg,#B45309,#7C2D12)",
               border: "1px solid rgba(255,255,255,0.3)",
               textShadow: "0 1px 2px rgba(0,0,0,0.4)",
             }}
@@ -825,308 +1141,41 @@ export default function AvatarAssistant() {
         </button>
       )}
 
-      {/* ── Expanded panel ── */}
-      {isOpen && (
-        <div
-          className="fixed bottom-6 right-6 z-50 flex flex-col overflow-hidden rounded-3xl shadow-2xl"
-          style={{
-            width: "min(360px, calc(100vw - 2rem))",
-            height: "min(600px, calc(100dvh - 2rem))",
-            background: "var(--color-panel)",
-            border: "1px solid var(--color-border)",
-            boxShadow: "0 20px 60px rgba(0,0,0,0.4)",
-          }}
-        >
-          {/* Header */}
-          <div
-            className="flex items-center gap-3 px-4 py-3 shrink-0"
-            style={{ background: "linear-gradient(135deg,#D97706,#92400E)" }}
-          >
-            <div className="h-9 w-9 rounded-full overflow-hidden shrink-0 bg-white/20 ring-2 ring-white/40">
-              <TaraFace state={avatarState} mouthOpen={mouthOpen} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-bold text-white">Tara</div>
-              <div className="text-[10px] text-white/75 font-medium">AI Sales Advisor · Tara Maa Solutions</div>
-            </div>
-            <div className="flex items-center gap-2">
-              {hasTTS && (
-                <button
-                  onClick={() => { setVoiceOn(v => !v); synthRef.current?.cancel(); }}
-                  title={voiceOn ? "Mute Tara" : "Unmute Tara"}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 hover:bg-white/30 transition-colors"
-                >
-                  {voiceOn ? (
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round">
-                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" />
-                    </svg>
-                  ) : (
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round">
-                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                      <line x1="23" y1="9" x2="17" y2="15" /><line x1="17" y1="9" x2="23" y2="15" />
-                    </svg>
-                  )}
-                </button>
-              )}
-              <button
-                onClick={close}
-                aria-label="Close"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 hover:bg-white/30 transition-colors text-white text-sm font-bold"
+      {/* ── Phone: bottom sheet, swipe down to dismiss ── */}
+      {isPhone ? (
+        <Drawer.Root open={isOpen} onOpenChange={(next) => { if (!next) close(); }}>
+          <Drawer.Portal>
+            <Drawer.Overlay className="fixed inset-0 z-50 bg-black/40" />
+            <Drawer.Content
+              className="fixed inset-x-0 bottom-0 z-50 flex h-[88dvh] flex-col overflow-hidden rounded-t-3xl bg-panel outline-none"
+              // Keep the keyboard down until the customer taps the input
+              onOpenAutoFocus={(e) => e.preventDefault()}
+            >
+              <Drawer.Title className="sr-only">Chat with Tara</Drawer.Title>
+              <Drawer.Description className="sr-only">Ask about products or request a quote.</Drawer.Description>
+              {panel}
+            </Drawer.Content>
+          </Drawer.Portal>
+        </Drawer.Root>
+      ) : (
+        /* ── Desktop: panel growing out of Tara's button ── */
+        <MotionConfig reducedMotion="user">
+          <AnimatePresence>
+            {isOpen && (
+              <motion.div
+                role="dialog"
+                aria-label="Chat with Tara"
+                onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) close(); }}
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0, transition: { type: "spring", duration: 0.4, bounce: 0.12 } }}
+                exit={{ opacity: 0, scale: 0.97, y: 8, transition: { duration: 0.15, ease: "easeOut" } }}
+                className="fixed bottom-6 right-6 z-50 flex h-[min(640px,calc(100dvh-3rem))] w-[400px] origin-bottom-right flex-col overflow-hidden rounded-3xl border border-border bg-panel shadow-[0_24px_64px_rgba(12,17,29,0.22),0_4px_12px_rgba(12,17,29,0.08)]"
               >
-                ✕
-              </button>
-            </div>
-          </div>
-
-          {/* Avatar display — warm gradient ensures visibility on any theme */}
-          <div
-            className="shrink-0 flex flex-col items-center gap-2 pt-4 pb-3"
-            style={{ background: "linear-gradient(180deg,#FEF3C7 0%,#FDE68A 100%)" }}
-          >
-            {/* Circular frame — white bg + amber ring clips SVG and stands out on dark */}
-            <div
-              className={`relative h-[7.5rem] w-[7.5rem] rounded-full overflow-hidden ${avatarState === "idle" ? "tara-idle" : ""}`}
-              style={{
-                background: "#FFFBF0",
-                border: "3px solid #D97706",
-                boxShadow: avatarState === "listening"
-                  ? "0 0 0 6px rgba(59,130,246,0.3), 0 4px 20px rgba(0,0,0,0.18)"
-                  : avatarState === "speaking"
-                  ? "0 0 0 6px rgba(217,119,6,0.35), 0 4px 20px rgba(0,0,0,0.18)"
-                  : "0 4px 20px rgba(0,0,0,0.18)",
-              }}
-            >
-              <TaraFace state={avatarState} mouthOpen={mouthOpen} />
-            </div>
-
-            <div className="flex flex-col items-center gap-1">
-              {avatarState === "listening" && <Waveform active color="#3B82F6" />}
-              {avatarState === "speaking"  && <Waveform active color="#D97706" />}
-              {(avatarState === "idle" || avatarState === "thinking") && (
-                <div className="h-6 flex items-center">
-                  {avatarState === "thinking" && (
-                    <span className="flex gap-1">
-                      {[0, 1, 2].map(i => (
-                        <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce bg-amber-600"
-                          style={{ animationDelay: `${i * 150}ms` }} />
-                      ))}
-                    </span>
-                  )}
-                </div>
-              )}
-              <span className="text-xs font-semibold text-amber-800">{stateLabel}</span>
-              {speakingLang && LANG_LABELS[speakingLang] && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-medium">
-                  🔊 Speaking in {LANG_LABELS[speakingLang]}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Transcript */}
-          <div
-            ref={scrollRef}
-            className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-3"
-            style={{ background: "var(--color-panel)" }}
-          >
-            {messages.length === 0 && (
-              <div className="text-center text-xs text-muted pt-4">Start talking to Tara…</div>
+                {panel}
+              </motion.div>
             )}
-            {messages.map((m, i) => {
-              const displayText = extractOptions(m.text).clean;
-              return (
-                <React.Fragment key={i}>
-                  <div className={`flex ${m.role === "user" ? "justify-end" : "justify-start"} gap-2`}>
-                    {m.role === "bot" && (
-                      <div className="h-6 w-6 rounded-full overflow-hidden shrink-0 mt-0.5 bg-white ring-1 ring-amber-300">
-                        <TaraFace state="idle" mouthOpen={false} />
-                      </div>
-                    )}
-                    <div
-                      className="max-w-[80%] rounded-2xl px-3 py-2 text-sm leading-relaxed"
-                      style={m.role === "user"
-                        ? { background: "linear-gradient(135deg,#D97706,#92400E)", color: "#fff", borderBottomRightRadius: "4px" }
-                        : { background: "var(--color-surface)", color: "var(--color-text)", border: "1px solid var(--color-border)", borderBottomLeftRadius: "4px" }
-                      }
-                    >
-                      {displayText || <span className="opacity-40 animate-pulse">●●●</span>}
-                    </div>
-                  </div>
-                  {m.role === "bot" && m.options && !m.optionsUsed && i === lastBotIdx && avatarState !== "thinking" && (
-                    <div className="pl-8 flex flex-wrap gap-1.5">
-                      {m.options.map((opt) =>
-                        opt === "Other" ? (
-                          otherInputActive ? (
-                            <div key="other-input" className="flex gap-1 w-full">
-                              <input
-                                autoFocus
-                                value={otherInputText}
-                                onChange={e => setOtherInputText(e.target.value)}
-                                onKeyDown={e => {
-                                  if (e.key === "Enter" && otherInputText.trim()) {
-                                    setOtherInputActive(false);
-                                    setMessages(prev => prev.map((msg, idx) => idx === i ? { ...msg, optionsUsed: true } : msg));
-                                    sendMessage(otherInputText.trim());
-                                    setOtherInputText("");
-                                  }
-                                  if (e.key === "Escape") { setOtherInputActive(false); setOtherInputText(""); }
-                                }}
-                                placeholder="Type your answer…"
-                                className="flex-1 rounded-xl px-3 py-1.5 text-sm outline-none"
-                                style={{ background: "var(--color-panel)", border: "1px solid var(--color-border)", color: "var(--color-text)" }}
-                              />
-                              <button
-                                onClick={() => {
-                                  if (otherInputText.trim()) {
-                                    setOtherInputActive(false);
-                                    setMessages(prev => prev.map((msg, idx) => idx === i ? { ...msg, optionsUsed: true } : msg));
-                                    sendMessage(otherInputText.trim());
-                                    setOtherInputText("");
-                                  }
-                                }}
-                                disabled={!otherInputText.trim()}
-                                className="px-3 py-1.5 rounded-xl text-xs font-bold text-white disabled:opacity-40"
-                                style={{ background: "linear-gradient(135deg,#D97706,#92400E)" }}
-                              >Send</button>
-                            </div>
-                          ) : (
-                            <button
-                              key="other"
-                              onClick={() => setOtherInputActive(true)}
-                              className="rounded-full px-3 py-1.5 text-xs font-semibold transition-colors"
-                              style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)", color: "var(--color-muted)" }}
-                            >Other</button>
-                          )
-                        ) : (
-                          <button
-                            key={opt}
-                            onClick={() => {
-                              setOtherInputActive(false);
-                              setMessages(prev => prev.map((msg, idx) => idx === i ? { ...msg, optionsUsed: true } : msg));
-                              sendMessage(opt);
-                            }}
-                            className="rounded-full px-3 py-1.5 text-xs font-semibold transition-colors"
-                            style={{ background: "rgba(217,119,6,0.12)", border: "1px solid rgba(217,119,6,0.3)", color: "#D97706" }}
-                          >{opt}</button>
-                        )
-                      )}
-                    </div>
-                  )}
-                </React.Fragment>
-              );
-            })}
-
-            {/* WhatsApp CTA */}
-            {quoteSubmitted ? (
-              <div className="flex flex-col items-center gap-2 mt-2 px-3 py-3 rounded-2xl" style={{ background: "rgba(37,211,102,0.08)", border: "1px solid rgba(37,211,102,0.2)" }}>
-                <p className="text-xs text-center" style={{ color: "var(--color-muted)" }}>Quote sent! Want a faster response?</p>
-                <a
-                  href={`https://wa.me/917595056476?text=${encodeURIComponent("Hi! I just submitted an enquiry on your website. Please assist me.")}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold text-white hover:opacity-90 transition-opacity"
-                  style={{ background: "#25D366" }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="white" aria-hidden><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-                  Continue on WhatsApp
-                </a>
-              </div>
-            ) : (
-              <div className="flex justify-center mt-1 mb-1">
-                <a
-                  href={`https://wa.me/917595056476?text=${encodeURIComponent("Hi! I want to enquire about your industrial products.")}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] hover:opacity-80 transition-opacity"
-                >
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="#25D366" aria-hidden><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-                  <span style={{ color: "#25D366" }}>Prefer WhatsApp?</span>
-                </a>
-              </div>
-            )}
-          </div>
-
-          {/* Input bar */}
-          <div
-            className="shrink-0 flex items-center gap-2 px-3 py-3"
-            style={{ borderTop: "1px solid var(--color-border)", background: "var(--color-surface)" }}
-          >
-            {hasSR && (
-              <button
-                onClick={() => {
-                  if (avatarState === "listening") {
-                    stopListening();
-                  } else {
-                    // Interrupt Tara mid-speech if needed, then listen
-                    if (avatarState === "speaking") {
-                      synthRef.current?.cancel();
-                      speakGenRef.current++;
-                      speechQueue.current = [];
-                      isSpeaking.current = false;
-                      streamBuffer.current = "";
-                      setAvatarState("idle");
-                    }
-                    startListening();
-                  }
-                }}
-                disabled={avatarState === "thinking"}
-                aria-label={avatarState === "listening" ? "Stop" : "Speak"}
-                className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full transition-all disabled:opacity-40"
-                style={avatarState === "listening"
-                  ? { background: "#EF4444", border: "2px solid #EF4444" }
-                  : { background: "rgba(217,119,6,0.12)", border: "1px solid var(--color-border)" }
-                }
-              >
-                {avatarState === "listening" ? (
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="white" aria-hidden>
-                    <rect x="6" y="6" width="12" height="12" rx="1" />
-                  </svg>
-                ) : (
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#D97706" strokeWidth="2" strokeLinecap="round" aria-hidden>
-                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-                    <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
-                  </svg>
-                )}
-              </button>
-            )}
-
-            <input
-              value={inputText}
-              onChange={e => setInputText(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(inputText); } }}
-              placeholder="Type or tap mic…"
-              className="flex-1 rounded-xl px-3 py-2 text-sm outline-none"
-              style={{ background: "var(--color-panel)", border: "1px solid var(--color-border)", color: "var(--color-text)" }}
-            />
-
-            <button
-              onClick={() => sendMessage(inputText)}
-              disabled={!inputText.trim() || avatarState === "thinking"}
-              aria-label="Send"
-              className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full transition-all disabled:opacity-30"
-              style={{ background: inputText.trim() ? "linear-gradient(135deg,#D97706,#92400E)" : "var(--color-border)" }}
-            >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-                stroke={inputText.trim() ? "white" : "var(--color-muted)"}
-                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M1 7h12M7 1l6 6-6 6" />
-              </svg>
-            </button>
-
-            <a
-              href={`https://wa.me/917595056476?text=${encodeURIComponent("Hi! I want to enquire about your industrial products.")}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Chat on WhatsApp"
-              title="Chat on WhatsApp"
-              className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full hover:scale-110 transition-transform"
-              style={{ background: "#25D366" }}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="white" aria-hidden><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-            </a>
-          </div>
-        </div>
+          </AnimatePresence>
+        </MotionConfig>
       )}
     </>
   );

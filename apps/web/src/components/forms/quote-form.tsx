@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, type FormEvent, type ChangeEvent } from "react";
+import { toast } from "sonner";
 import type { QuoteRequest } from "@tara-maa/shared-types";
 
 // ── Country codes ────────────────────────────────────────────────────────────
@@ -202,6 +203,7 @@ export function QuoteForm({ productId }: { productId?: string }) {
         const msg = (data.message ?? data.error ?? `Error ${res.status}`) as string;
         setErrorDetail(msg);
         setStatus("error");
+        toast.error("Your request wasn't sent", { id: "quote-request", description: "Nothing you typed is lost. Please try again." });
         submitting.current = false;
         return;
       }
@@ -209,9 +211,11 @@ export function QuoteForm({ productId }: { productId?: string }) {
       // Save/update profile with dedup timestamp
       persistProfile(true);
       setStatus("success");
+      toast.success("Quote request sent", { id: "quote-request", description: "We'll reply within 24 business hours." });
     } catch (err) {
       setErrorDetail(err instanceof Error ? err.message : "Network error");
       setStatus("error");
+      toast.error("Your request wasn't sent", { id: "quote-request", description: "Check your connection and try again. Nothing you typed is lost." });
       submitting.current = false;
     }
   }
@@ -331,7 +335,7 @@ export function QuoteForm({ productId }: { productId?: string }) {
         <button
           type="submit"
           disabled={status === "submitting"}
-          className="flex items-center justify-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white shadow-glow-sm hover:shadow-glow hover:bg-amber-700 transition-all duration-200 disabled:opacity-70"
+          className="flex items-center justify-center gap-2 btn btn-primary disabled:opacity-70"
         >
           {status === "submitting" ? (
             <>
@@ -471,7 +475,7 @@ export function QuoteForm({ productId }: { productId?: string }) {
       <button
         type="submit"
         disabled={status === "submitting"}
-        className="flex items-center justify-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white shadow-glow-sm hover:shadow-glow hover:bg-amber-700 transition-all duration-200 disabled:opacity-70"
+        className="flex items-center justify-center gap-2 btn btn-primary disabled:opacity-70"
       >
         {status === "submitting" ? (
           <>

@@ -8,7 +8,9 @@ import { ProductRoulette } from "../../components/motion/product-roulette";
 import { ProductCard } from "../../components/products/product-card";
 import { StatCounter } from "../../components/motion/stat-counter";
 import { FloatingOrb } from "../../components/motion/floating-orb";
-import { TrustBadge } from "../../components/ui/trust-badge";
+import { HeroStage } from "../../components/home/hero-stage";
+import { getCategoryPhoto, isInCategory } from "../../lib/category-media";
+import Image from "next/image";
 import { TestimonialCard } from "../../components/ui/testimonial-card";
 
 // ── Fallback data used when backend is unreachable ────────────────────────────
@@ -125,26 +127,6 @@ const HOW_IT_WORKS = [
   }
 ];
 
-// Map category name keywords to emoji icons
-function getCategoryIcon(name: string): string {
-  const n = name.toLowerCase();
-  if (n.includes("industrial") || n.includes("machine") || n.includes("manufactur")) return "⚙️";
-  if (n.includes("print") && !n.includes("sublim")) return "🖨️";
-  if (n.includes("electrical") || n.includes("electric") || n.includes("panel") || n.includes("wire") || n.includes("switch")) return "⚡";
-  if (n.includes("automation") || n.includes("control") || n.includes("sensor") || n.includes("plc")) return "🤖";
-  if (n.includes("sublimation") || n.includes("heat") || n.includes("transfer")) return "🎨";
-  if (n.includes("lamination") || n.includes("laminate") || n.includes("binding") || n.includes("bind") || n.includes("finish")) return "📋";
-  if (n.includes("office") || n.includes("stationery") || n.includes("paper") || n.includes("document")) return "💼";
-  if (n.includes("accessory") || n.includes("accessories") || n.includes("spare") || n.includes("part") || n.includes("ink") || n.includes("ribbon") || n.includes("consumable")) return "🔧";
-  if (n.includes("custom") || n.includes("requirement") || n.includes("special") || n.includes("bespoke")) return "🎯";
-  if (n.includes("safety") || n.includes("protect") || n.includes("ppe") || n.includes("glove")) return "🦺";
-  if (n.includes("packag") || n.includes("box") || n.includes("tape") || n.includes("wrap") || n.includes("film")) return "📦";
-  if (n.includes("network") || n.includes("cable") || n.includes("connector") || n.includes("router")) return "🔌";
-  if (n.includes("scanner") || n.includes("scan") || n.includes("camera") || n.includes("optical")) return "📷";
-  if (n.includes("clean") || n.includes("hygiene") || n.includes("sanit")) return "🧹";
-  return "🏭";
-}
-
 // Plain-language descriptions for layman buyers
 function getCategoryDescription(cat: BackendCategory, count: number): string {
   if (cat.description?.trim()) return cat.description.trim();
@@ -197,7 +179,8 @@ export default async function HomePage() {
 
   const config = homeConfig.status === "fulfilled" ? homeConfig.value : {};
 
-  // Resolve featured products: prefer admin-pinned IDs, then isFeatured flag, then first 6
+  // Resolve featured products: prefer admin-pinned IDs, then isFeatured flag,
+  // then one product from each category so the section shows the breadth of the range
   let featured: Product[];
   if (config.featuredProductIds && config.featuredProductIds.length > 0) {
     const pinned = config.featuredProductIds
@@ -206,7 +189,10 @@ export default async function HomePage() {
     featured = pinned.length > 0 ? pinned.slice(0, 6) : products.filter((p) => p.isFeatured).slice(0, 6);
   } else {
     const byFlag = products.filter((p) => p.isFeatured);
-    featured = (byFlag.length > 0 ? byFlag : products).slice(0, 6);
+    const onePerCategory = categories
+      .map((c) => products.find((p) => isInCategory(p, c.name)))
+      .filter((p): p is Product => Boolean(p));
+    featured = (byFlag.length > 0 ? byFlag : onePerCategory.length >= 3 ? onePerCategory : products).slice(0, 6);
   }
 
   // Per-category product counts (using tags[0] as category label)
@@ -216,6 +202,9 @@ export default async function HomePage() {
     if (cat) countByCategory[cat] = (countByCategory[cat] ?? 0) + 1;
   }
 
+  const countFor = (name: string) =>
+    Object.entries(countByCategory).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1] ?? 0;
+
   // Dynamic hero copy — admin can override via Settings → Homepage
   const heroTitle = (config.heroTitle?.trim()) || "Find the Right Industrial Product Without Wasting Time.";
   const heroSubtitle = (config.heroSubtitle?.trim()) || "Browse our catalog, filter by category, and get a quote in minutes. We keep industrial procurement clear, fast, and simple.";
@@ -224,71 +213,34 @@ export default async function HomePage() {
     <div className="relative">
 
       {/* ── HERO ────────────────────────────────────────────────────────────── */}
-      <section className="relative overflow-hidden px-4 pb-0 pt-14 sm:px-6 sm:pt-20">
-        <FloatingOrb size={600} top="-20%" right="-15%" color="rgba(180,83,9,0.1)" delay={0} />
-        <FloatingOrb size={350} bottom="-5%" left="-8%" color="rgba(217,119,6,0.07)" delay={2} />
-
-        <div className="relative mx-auto max-w-7xl">
-          <Reveal className="flex flex-col items-center text-center">
-            {/* Live badge */}
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent/8 px-4 py-1.5 text-xs font-semibold text-accent">
-              <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
-              Pan-India Industrial Supply · {categories.length} Categories · {products.length}+ Products
-            </div>
-
-            <h1 className="max-w-3xl text-4xl font-extrabold leading-[1.1] tracking-tight sm:text-5xl lg:text-7xl">
-              {heroTitle.includes("Industrial Product") ? (
-                <>
-                  Find the Right{" "}
-                  <span className="gradient-text">Industrial Product</span>{" "}
-                  <span className="block sm:inline">Without Wasting Time.</span>
-                </>
-              ) : (
-                <span dangerouslySetInnerHTML={{ __html: heroTitle }} />
-              )}
-            </h1>
-
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
+      <section className="px-4 pt-4 sm:px-6 sm:pt-6">
+        <div className="mx-auto max-w-7xl">
+          <HeroStage
+            categories={categories.map((c) => ({
+              name: c.name,
+              photo: getCategoryPhoto(c.name, products),
+            }))}
+          >
+            {/* Admin can override the headline with HTML via Settings → Homepage */}
+            <h1 className="text-display max-w-[8.8em]" dangerouslySetInnerHTML={{ __html: heroTitle }} />
+            <p className="mt-5 max-w-[46ch] text-base leading-relaxed text-on-stage/80 sm:text-lg">
               {heroSubtitle}
             </p>
-
-            {/* CTA buttons */}
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                href="/products"
-                className="rounded-full bg-accent px-7 py-3.5 text-sm font-bold text-white shadow-glow hover:bg-amber-700 hover:shadow-glow transition-all duration-200"
-              >
-                Explore Products
-              </Link>
-              <Link
-                href="/quote"
-                className="rounded-full border border-border bg-panel px-7 py-3.5 text-sm font-semibold hover:border-accent/40 hover:bg-accent/5 transition-all duration-200"
-              >
-                Get a Quote →
-              </Link>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/products" className="btn btn-primary">Explore Products</Link>
+              <Link href="/quote" className="btn btn-secondary">Get a Quote</Link>
             </div>
-
-            {/* All category chips — click to browse that category */}
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-              {categories.map((cat) => (
-                <TrustBadge
-                  key={cat._id}
-                  icon={getCategoryIcon(cat.name)}
-                  label={cat.name}
-                  href={`/products?category=${encodeURIComponent(cat.name)}`}
-                />
-              ))}
-            </div>
-          </Reveal>
+            <p className="mt-6 text-sm font-medium text-on-stage/75">
+              Pan-India industrial supply, {categories.length} categories, {products.length}+ products
+            </p>
+          </HeroStage>
 
           {/* ── PRODUCT SCROLLER ── */}
           <div className="mt-10 pb-8">
             <Reveal delay={0.1}>
               <div className="mb-3 flex items-center justify-between px-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">
-                  Live catalog — {products.length}+ products
-                </p>
-                <Link href="/products" className="text-xs font-semibold text-accent hover:underline">
+                <h2 className="text-lg font-bold">Live catalog</h2>
+                <Link href="/products" className="text-sm font-semibold text-accent hover:underline">
                   View all →
                 </Link>
               </div>
@@ -315,8 +267,7 @@ export default async function HomePage() {
         <div className="mx-auto max-w-7xl">
           <Reveal className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Product Catalog</p>
-              <h2 className="mt-2 text-3xl font-bold lg:text-4xl">
+              <h2 className="text-3xl font-bold lg:text-[2.625rem] lg:leading-[1.1]">
                 Popular Products
               </h2>
               <p className="mt-2 text-sm text-muted">
@@ -331,11 +282,22 @@ export default async function HomePage() {
             </Link>
           </Reveal>
 
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {/* Lead product takes a 2×2 cell, so six products fill three rows exactly.
+              The two-column layout has one odd card left over, which it hides. */}
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {featured.map((product, i) => (
-              <Reveal key={product.slug} delay={i * 0.07}>
-                {/* First 3 are near the fold — load eagerly */}
-                <ProductCard product={product} priority={i < 3} />
+              <Reveal
+                key={product.slug}
+                delay={i * 0.05}
+                className={
+                  i === 0 && featured.length === 6
+                    ? "sm:col-span-2 lg:row-span-2"
+                    : i === 5
+                      ? "sm:max-lg:hidden"
+                      : ""
+                }
+              >
+                <ProductCard product={product} size={i === 0 && featured.length === 6 ? "feature" : "default"} />
               </Reveal>
             ))}
           </div>
@@ -360,8 +322,7 @@ export default async function HomePage() {
       <section className="bg-panel px-4 py-20 sm:px-6">
         <div className="mx-auto max-w-7xl">
           <Reveal className="mb-12 text-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Simple Process</p>
-            <h2 className="mt-2 text-3xl font-bold lg:text-4xl">Get a Quote in 3 Steps</h2>
+            <h2 className="text-3xl font-bold lg:text-[2.625rem] lg:leading-[1.1]">Get a Quote in 3 Steps</h2>
             <p className="mt-3 mx-auto max-w-lg text-sm text-muted">
               No registration, no complex forms. Browse → Send → Receive.
             </p>
@@ -390,7 +351,7 @@ export default async function HomePage() {
           <Reveal delay={0.35} className="mt-10 text-center">
             <Link
               href="/quote"
-              className="inline-flex items-center gap-2 rounded-full bg-accent px-7 py-3.5 text-sm font-bold text-white shadow-glow hover:bg-amber-700 transition-all duration-200"
+              className="btn btn-primary"
             >
               Send a Quote Request Now
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -406,10 +367,9 @@ export default async function HomePage() {
         <div className="mx-auto max-w-7xl">
           <Reveal className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">What We Carry</p>
-              <h2 className="mt-2 text-3xl font-bold lg:text-4xl">
+              <h2 className="text-3xl font-bold lg:text-[2.625rem] lg:leading-[1.1]">
                 {categories.length} Categories,{" "}
-                <span className="gradient-text">{products.length}+ Products</span>
+                {products.length}+ Products
               </h2>
               <p className="mt-3 max-w-xl text-sm text-muted">
                 From industrial machines to office essentials — click any category to see all
@@ -424,34 +384,36 @@ export default async function HomePage() {
             </Link>
           </Reveal>
 
-          {/* 5 columns on desktop → exactly 2 rows for 10 categories */}
-          <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
             {categories.map((cat, i) => {
-              const count = Object.entries(countByCategory).find(
-                ([k]) => k.toLowerCase() === cat.name.toLowerCase()
-              )?.[1] ?? 0;
-
+              const count = countFor(cat.name);
+              const photo = getCategoryPhoto(cat.name, products);
               return (
-                <Reveal key={cat._id} delay={i * 0.05}>
+                <Reveal key={cat._id} delay={(i % 5) * 0.04}>
                   <Link
                     href={`/products?category=${encodeURIComponent(cat.name)}`}
-                    className="group flex flex-col gap-3 rounded-[1.5rem] border border-border/70 bg-panel p-5 h-full transition-all duration-300 hover:shadow-card hover:border-accent/30 hover:-translate-y-0.5"
+                    className="group flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-panel transition-[transform,border-color] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:border-accent/50"
                   >
-                    <div className="flex items-start justify-between gap-1">
-                      <span className="text-2xl">{getCategoryIcon(cat.name)}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0 ${count > 0 ? "bg-accent/10 text-accent" : "bg-border/60 text-muted"}`}>
-                        {count > 0 ? `${count}` : "0"} items
-                      </span>
+                    <div className="relative aspect-square overflow-hidden bg-stage">
+                      {photo && (
+                        <Image
+                          src={photo}
+                          alt=""
+                          fill
+                          sizes="(max-width: 1024px) 50vw, 240px"
+                          className="stage-photo p-6 transition-transform duration-500 ease-out [@media(hover:hover)]:group-hover:scale-105"
+                        />
+                      )}
                     </div>
-                    <div className="flex-1">
-                      <h3 className="font-bold text-sm leading-snug">{cat.name}</h3>
-                      <p className="mt-1.5 text-xs leading-relaxed text-muted line-clamp-2">
-                        {getCategoryDescription(cat, count)}
+                    <div className="flex flex-1 flex-col p-4">
+                      <h3 className="text-[0.9375rem] font-bold leading-snug">{cat.name}</h3>
+                      <p className="mt-1 text-[0.8125rem] tabular-nums text-muted">
+                        {count} {count === 1 ? "product" : "products"}
+                      </p>
+                      <p className="mt-2 line-clamp-3 text-[0.8125rem] leading-relaxed text-muted max-sm:hidden">
+                        {getCategoryDescription(cat, 0)}
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-accent group-hover:underline">
-                      Browse →
-                    </span>
                   </Link>
                 </Reveal>
               );
@@ -464,8 +426,7 @@ export default async function HomePage() {
       <section className="bg-panel px-4 py-20 sm:px-6">
         <div className="mx-auto max-w-7xl">
           <Reveal className="mb-12 text-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Client Voices</p>
-            <h2 className="mt-2 text-3xl font-bold lg:text-4xl">
+            <h2 className="text-3xl font-bold lg:text-[2.625rem] lg:leading-[1.1]">
               What Our Buyers Say
             </h2>
           </Reveal>
@@ -484,13 +445,10 @@ export default async function HomePage() {
       <section className="px-4 pb-20 sm:px-6">
         <div className="mx-auto max-w-7xl">
           <Reveal>
-            <div className="relative overflow-hidden rounded-[2rem] bg-accent px-8 py-14 text-center text-white shadow-glow sm:rounded-[2.5rem] sm:px-10 sm:py-16">
+            <div className="relative overflow-hidden rounded-[2rem] bg-[#b45309] px-8 py-14 text-center text-white sm:rounded-[2.5rem] sm:px-10 sm:py-16">
               <FloatingOrb size={400} top="-50%" right="-10%" color="rgba(255,255,255,0.08)" />
               <FloatingOrb size={300} bottom="-50%" left="-5%" color="rgba(255,255,255,0.06)" />
               <div className="relative z-10">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
-                  Tell Us What You Need
-                </p>
                 <h2 className="mt-3 text-2xl font-bold sm:text-3xl lg:text-4xl">
                   We Will Get Back to You Fast
                 </h2>
@@ -500,7 +458,7 @@ export default async function HomePage() {
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
                   <Link
                     href="/quote"
-                    className="rounded-full bg-white px-7 py-3.5 text-sm font-bold text-accent hover:bg-amber-50 transition-colors duration-200 shadow-soft"
+                    className="rounded-full bg-white px-7 py-3.5 text-sm font-bold text-[#92400e] transition-[transform,background-color] duration-150 hover:bg-amber-50 active:scale-[0.97]"
                   >
                     Send a Quote Request
                   </Link>
