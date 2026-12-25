@@ -8,6 +8,7 @@ import { ProductRoulette } from "../../components/motion/product-roulette";
 import { ProductCard } from "../../components/products/product-card";
 import { StatCounter } from "../../components/motion/stat-counter";
 import { FloatingOrb } from "../../components/motion/floating-orb";
+import { VideoShowcase } from "../../components/home/video-showcase";
 import { HeroStage } from "../../components/home/hero-stage";
 import { getCategoryPhoto, isInCategory } from "../../lib/category-media";
 import Image from "next/image";
@@ -136,10 +137,11 @@ function getCategoryDescription(cat: BackendCategory, count: number): string {
 
 export default async function HomePage() {
   // Fetch all data in parallel — any failure falls back gracefully
-  const [productsResult, categoriesResult, homeConfig] = await Promise.allSettled([
+  const [productsResult, categoriesResult, homeConfig, shortsResult] = await Promise.allSettled([
     apiClient.getProducts(),
     apiClient.getCategories(),
     apiClient.getHomeConfig(),
+    apiClient.getYouTubeShorts(),
   ]);
 
   const products: Product[] =
@@ -169,6 +171,19 @@ export default async function HomePage() {
       .filter((p): p is Product => Boolean(p));
     featured = (byFlag.length > 0 ? byFlag : onePerCategory.length >= 3 ? onePerCategory : products).slice(0, 6);
   }
+
+  // Most-viewed videos first (the API's order). Hashtags and emoji are noise outside YouTube.
+  const videos = (shortsResult.status === "fulfilled" ? shortsResult.value : []).slice(0, 5).map((s) => ({
+    id: s.id,
+    thumbnail: s.thumbnail,
+    title: s.title
+      .replace(/#\s*\S*/g, "")
+      .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "")
+      .replace(/^TMS\s*:\s*/i, "")
+      .replace(/\s+/g, " ")
+      .replace(/[\s|,-]+$/, "")
+      .trim() || "Machine video",
+  }));
 
   // Per-category product counts (using tags[0] as category label)
   const countByCategory: Record<string, number> = {};
@@ -292,6 +307,9 @@ export default async function HomePage() {
           )}
         </div>
       </section>
+
+      {/* ── VIDEOS ──────────────────────────────────────────────────────────── */}
+      {videos.length > 0 && <VideoShowcase videos={videos} />}
 
       {/* ── HOW IT WORKS ────────────────────────────────────────────────────── */}
       <section className="bg-panel px-4 py-20 sm:px-6">

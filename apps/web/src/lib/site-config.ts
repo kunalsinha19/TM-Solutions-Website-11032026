@@ -18,6 +18,10 @@ export const SITE_CONFIG = {
     process.env.NEXT_PUBLIC_YOUTUBE_CHANNEL_URL ??
     "https://www.youtube.com/@Taramaaindia",
 
+  /** Full profile addresses. While one is empty, its icon is hidden everywhere on the site. */
+  instagramUrl: process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? "https://www.instagram.com/taramaasolutions/",
+  facebookUrl: process.env.NEXT_PUBLIC_FACEBOOK_URL ?? "https://www.facebook.com/people/Tara-Maa/61592993606834/",
+
   /** Contact email — overrides the value pulled from WebsiteSettings for static components. */
   contactEmail:
     process.env.NEXT_PUBLIC_CONTACT_EMAIL ??
@@ -28,3 +32,13 @@ export const SITE_CONFIG = {
     process.env.NEXT_PUBLIC_CONTACT_PHONE ??
     "+91 75950 56476",
 } as const;
+
+export type SocialName = "YouTube" | "Instagram" | "Facebook";
+
+const ALL_SOCIAL_LINKS: Array<{ name: SocialName; url: string }> = [
+  { name: "YouTube", url: SITE_CONFIG.youtubeChannelUrl },
+  { name: "Instagram", url: SITE_CONFIG.instagramUrl },
+  { name: "Facebook", url: SITE_CONFIG.facebookUrl },
+];
+
+export const SOCIAL_LINKS = ALL_SOCIAL_LINKS.filter((s) => s.url);
