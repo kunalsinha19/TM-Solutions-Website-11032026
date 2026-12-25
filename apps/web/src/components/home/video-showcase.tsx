@@ -7,6 +7,21 @@ import { SocialLinks } from "../layout/social-links";
 
 export type ShowcaseVideo = { id: string; title: string; thumbnail: string };
 
+/** YouTube's tall 1080x1920 picture. The API's one is wide and turns soft when cropped, but always exists. */
+function VideoPicture({ video }: { video: ShowcaseVideo }) {
+  const [tallMissing, setTallMissing] = useState(false);
+  return (
+    <Image
+      src={tallMissing ? video.thumbnail : `https://i.ytimg.com/vi/${video.id}/oardefault.jpg`}
+      onError={() => setTallMissing(true)}
+      alt=""
+      fill
+      sizes="(max-width: 640px) 62vw, (max-width: 1024px) 30vw, 240px"
+      className="object-cover transition-transform duration-500 ease-out [@media(hover:hover)]:group-hover:scale-105"
+    />
+  );
+}
+
 /** Real machine videos from the TMS YouTube channel. The player loads only when one is pressed. */
 export function VideoShowcase({ videos }: { videos: ShowcaseVideo[] }) {
   const [playing, setPlaying] = useState<string | null>(null);
@@ -50,13 +65,7 @@ export function VideoShowcase({ videos }: { videos: ShowcaseVideo[] }) {
                     aria-label={`Play: ${video.title}`}
                     className="group absolute inset-0 h-full w-full focus-visible:outline-offset-[-4px] focus-visible:outline-[#f5c451]"
                   >
-                    <Image
-                      src={video.thumbnail}
-                      alt=""
-                      fill
-                      sizes="(max-width: 640px) 62vw, (max-width: 1024px) 30vw, 240px"
-                      className="object-cover transition-transform duration-500 ease-out [@media(hover:hover)]:group-hover:scale-105"
-                    />
+                    <VideoPicture video={video} />
                     <span className="absolute bottom-3 left-3 flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#0f1f3d] transition-[transform,background-color] duration-150 ease-out group-active:scale-95 [@media(hover:hover)]:group-hover:bg-[#f5c451]">
                       <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
                         <path d="M5 2.6v12.8a.8.8 0 001.2.7l10-6.4a.8.8 0 000-1.4l-10-6.4A.8.8 0 005 2.6z" />
